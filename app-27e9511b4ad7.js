@@ -661,6 +661,7 @@ function change(mode,at=pos()){
 }
 let timer;
 function hint(msg){$('hint').textContent=msg;$('hint').style.opacity=1;clearTimeout(timer);timer=setTimeout(()=>$('hint').style.opacity=0,5800)}
+const thirdEntrance=thirdXY(49.3,35.2);
 function teleport(o){
  nav.stop();
  if(state.mode==='car'){change('car',o.f.roadPoint||o.target);return}
@@ -669,7 +670,7 @@ function teleport(o){
  const scenic=closeUp||(o.f.id==='w279309249'?d.views10.sjtuSign?.pose:null)||d.views10[o.f.id]?.pose||d.views9[o.f.id]?.pose||d.views8[o.f.id]||{
  west:[-516.6,-309.8,.501,-.091,.765],
  w539852457:[...thirdXY(44,6.7),-1.824,.197,.876],
- w279301641:[...thirdXY(49.3,35.2),-1.772,.191,.919],
+ w279301641:[...thirdEntrance,-1.772,.191,.919],
  w539852458:[...thirdXY(45,70),-1.57,.189,.875],
  w130800047:[...thirdXY(23.92,-19.41),-.372,.109,.943],
  welcome11:[-382.28513884811036, -487.93894686078386, -0.8131191170467045, -0.116, 0.615],
@@ -1090,7 +1091,10 @@ function frame(t){
   if(!document.querySelector('dialog[open]')){if(preview.active)preview.update(t);else control.update(dt)}
   state.camera=cam.view();state.dt=dt;state.elapsed=t/1000;
   if(t-stamp>135){
-   stamp=t;nav.tick();map.paint();$('near').textContent=chosen?.f?.id==='welcome11'&&dist(pos(),chosen.p)<26?'思源门花坛':manager.nearest(pos()).name;
+   stamp=t;nav.tick();map.paint();
+   // The dining hall's entrance is closer to the dormitory centroid than its own.
+   $('near').textContent=dist(pos(),thirdEntrance)<12?'第三餐饮大楼':
+     chosen?.f?.id==='welcome11'&&dist(pos(),chosen.p)<26?'思源门花坛':manager.nearest(pos()).name;
    let deg=(Math.round(player.yaw*180/Math.PI)%360+360)%360;
    if(state.mode==='fly'&&!$('pacePanel').hidden)motionLabel();
    const moving=(state.mode==='car'?(speed<0?'R · ':'D · '):'')+(Math.abs(speed)*(state.mode==='bike'?rate():1)*3.6).toFixed(1)+' km/h';
