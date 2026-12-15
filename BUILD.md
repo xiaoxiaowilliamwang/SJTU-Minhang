@@ -1,6 +1,6 @@
 # 从源码生成校园
 
-所有命令都从仓库根目录执行。推荐 Python 3.13，下面以 macOS 或 Linux 为例。Python 仅用于重建。只想漫游时可直接使用 [Release](https://github.com/xiaoxiaowilliamwang/SJTU-Minhang/releases/latest) 中的离线 HTML。
+所有命令都从仓库根目录执行。推荐 Python 3.13，下面以 macOS 或 Linux 为例。Python 仅用于重建。只想漫游时可直接[打开网页版](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/)，或使用 [Release](https://github.com/xiaoxiaowilliamwang/SJTU-Minhang/releases/latest) 中的离线 HTML。
 
 ## 生成网页
 
@@ -19,6 +19,19 @@ python bundle.py
 ```
 
 在新目录中构建。上述命令将重写生成的瓦片、路网和导出文件。请仅使用本地生成的 build 缓存，里面有 Python pickle 文件。打开根目录的 SJTU-Walk.html 即可使用。调试时也可用 `python -m http.server 8080 --bind 127.0.0.1 --directory web` 后访问 http://127.0.0.1:8080/ 。
+
+## 构建在线漫游
+
+完成上述网页构建后，使用同一份模型瓦片生成静态网站。每次构建会清空 `build/pages/` 并重新生成。离线版 HTML 保留在根目录。
+
+```sh
+python build_pages.py
+python -m http.server 8080 --bind 127.0.0.1 --directory build/pages
+```
+
+浏览器打开 http://127.0.0.1:8080/ 。发布时将 `build/pages/` 内的文件（含 `.nojekyll` 和 `mesh/`）一起放在网站目录。本项目用 `gh-pages` 分支根目录发布。模型使用相对路径，需通过 HTTP 或 HTTPS 加载。首次进入先加载附近场景，随后补充远景和精细模型。
+
+如已安装 Chrome，可在仓库根目录用 `python -m pip install playwright` 安装测试工具，再执行 `python qa/pages.py`。脚本会临时启动本地服务，检查首屏、四种移动模式、三餐定位和窄屏布局。
 
 ## 可选的模型导出
 

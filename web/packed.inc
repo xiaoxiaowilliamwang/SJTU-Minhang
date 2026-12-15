@@ -1,6 +1,9 @@
  async function inflate(str){
-  const raw=atob(str),bytes=new Uint8Array(raw.length);
-  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+  let bytes=str;
+  if(typeof str==='string'){
+   const raw=atob(str);bytes=new Uint8Array(raw.length);
+   for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+  }
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const buf=await new Response(stream).arrayBuffer(),words=new Uint32Array(buf),n=words[0],out=new Uint32Array(n*5);
   let j=1;

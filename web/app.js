@@ -661,6 +661,7 @@ function change(mode,at=pos()){
 }
 let timer;
 function hint(msg){$('hint').textContent=msg;$('hint').style.opacity=1;clearTimeout(timer);timer=setTimeout(()=>$('hint').style.opacity=0,5800)}
+const thirdEntrance=thirdXY(49.3,35.2);
 function teleport(o){
  nav.stop();
  if(state.mode==='car'){change('car',o.f.roadPoint||o.target);return}
@@ -669,7 +670,7 @@ function teleport(o){
  const scenic=closeUp||(o.f.id==='w279309249'?d.views10.sjtuSign?.pose:null)||d.views10[o.f.id]?.pose||d.views9[o.f.id]?.pose||d.views8[o.f.id]||{
  west:[-516.6,-309.8,.501,-.091,.765],
  w539852457:[...thirdXY(44,6.7),-1.824,.197,.876],
- w279301641:[...thirdXY(49.3,35.2),-1.772,.191,.919],
+ w279301641:[...thirdEntrance,-1.772,.191,.919],
  w539852458:[...thirdXY(45,70),-1.57,.189,.875],
  w130800047:[...thirdXY(23.92,-19.41),-.372,.109,.943],
  welcome11:[-382.28513884811036, -487.93894686078386, -0.8131191170467045, -0.116, 0.615],
@@ -862,6 +863,7 @@ function select(o,center=false){
  map.paint(true)
 }
 const words10={
+ w279301641:['三餐','第三食堂','第三餐厅','第三餐饮大楼'],
  detail_eastSq:['东转','东转小广场','东转广场'],detail_eastStage:['东转小舞台','二餐小舞台'],
  detail_eastIsland:['东区大转盘'],detail_southLap:['南体','南区体育场','南体跑道','南体操场'],
  detail_southHall:['南体馆','南区体育馆'],detail_southStand:['南体看台','南体主席台','主席台','南区体育场主席台'],detail_southBars:['南体单杠'],
@@ -1089,7 +1091,10 @@ function frame(t){
   if(!document.querySelector('dialog[open]')){if(preview.active)preview.update(t);else control.update(dt)}
   state.camera=cam.view();state.dt=dt;state.elapsed=t/1000;
   if(t-stamp>135){
-   stamp=t;nav.tick();map.paint();$('near').textContent=chosen?.f?.id==='welcome11'&&dist(pos(),chosen.p)<26?'思源门花坛':manager.nearest(pos()).name;
+   stamp=t;nav.tick();map.paint();
+   // The dining hall's entrance is closer to the dormitory centroid than its own.
+   $('near').textContent=dist(pos(),thirdEntrance)<12?'第三餐饮大楼':
+     chosen?.f?.id==='welcome11'&&dist(pos(),chosen.p)<26?'思源门花坛':manager.nearest(pos()).name;
    let deg=(Math.round(player.yaw*180/Math.PI)%360+360)%360;
    if(state.mode==='fly'&&!$('pacePanel').hidden)motionLabel();
    const moving=(state.mode==='car'?(speed<0?'R · ':'D · '):'')+(Math.abs(speed)*(state.mode==='bike'?rate():1)*3.6).toFixed(1)+' km/h';
@@ -1097,7 +1102,12 @@ function frame(t){
    $('status').textContent=state.mode==='fly'?Math.round(player.z)+' m ↑':state.mode==='bike'||state.mode==='car'?moving:['北','东北','东','东南','南','西南','西','西北'][Math.round(deg/45)%8]+' · '+deg+'°'
   }
   renderer.render(state);let stats=renderer.stats;
-  if(!api.ready&&(!stats.requested||t>12000)){
+  if(window.MESH_FILES&&stats.failed.length&&!api.warned){
+   api.warned=true;
+   if(!api.ready)throw Error('部分场景下载失败，请刷新后重试。');
+   $('retryMesh').hidden=false;
+  }
+  if(!api.ready&&(window.MESH_FILES?stats.initialReady:!stats.requested||t>12000)){
    $('loading').hidden=true;api.ready=true;api.firstMs=performance.now()
   }
   if(!stats.requested&&!api.loadedMs)api.loadedMs=performance.now();

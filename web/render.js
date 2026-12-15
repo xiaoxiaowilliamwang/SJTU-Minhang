@@ -737,7 +737,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
   while(loadQueue.length&&active<10&&limit-->0)load(loadQueue.shift());
   if(loadQueue.length&&active<10&&!queueTimer)queueTimer=setTimeout(()=>{queueTimer=0;pump()},5)
  }
- for(let a of assets){load(a);if(a.lod)load(a.lod)}
+ for(let a of assets){if(!window.MESH_FILES||!a.lod)load(a);if(a.lod)load(a.lod)}
  // Red stores approximate contact shading. Green stores lamp spill, metre-space atlas.
  function lightingAtlas(){
   let atlas=document.createElement('canvas');atlas.width=2048;atlas.height=1536;
@@ -917,10 +917,27 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    }else if(t.gpu&&frame-(t.last||0)>450){t.gpu.dispose();t.gpu=null;version++}
   }
   pending.sort((a,b)=>a.d-b.d+(b.show-a.show)*250);
+  if(window.MESH_FILES&&!stats.initialReady){
+   // Only block entry on the local neighborhood and shared scene assets.
+   const waiting=tiles.filter(t=>t.d<90&&!t.gpu&&!t.error);
+   const left=waiting.length+assets.filter(a=>!(a.lod||a).gpu&&!(a.lod||a).error).length;
+   stats.initialTotal=Math.max(stats.initialTotal||0,left);
+   stats.initialReady=!left;
+   const fraction=1-left/Math.max(1,stats.initialTotal);
+   const meter=document.getElementById('bar');
+   if(meter)meter.value=fraction;
+   progress('正在加载附近的场景 · '+Math.round(fraction*100)+'%');
+   if(left){
+    // Reserve bandwidth for the area around the starting point.
+    for(let i=pending.length-1;i>=0;i--)if(pending[i].d>=90)pending.splice(i,1)
+   }else{
+    for(const a of assets)if(a.lod)load(a)
+   }
+  }
   requested=pending.length+active;
   loadQueue=pending;pump();
   // Initial uploads can saturate software rasterizers. Avoid queuing partial passes.
-  if(software&&requested&&!stats.complete){
+  if((window.MESH_FILES?!stats.initialReady:software&&requested&&!stats.complete)){
    Object.assign(stats,{frame,requested,active,downloaded,width:w,height:h});return
   }
   if(!requested)stats.complete=true;

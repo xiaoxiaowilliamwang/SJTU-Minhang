@@ -1,6 +1,6 @@
 # 上海交通大学闵行校区 · SJTU Minhang
 
-[**下载离线漫游**](https://github.com/xiaoxiaowilliamwang/SJTU-Minhang/releases/latest/download/SJTU-Walk.zip)　·　[模型下载](https://github.com/xiaoxiaowilliamwang/SJTU-Minhang/releases/latest)　·　[操作说明](web/README.md)　·　[从源码构建](BUILD.md)
+[**在线漫游**](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/)　·　[下载离线漫游](https://github.com/xiaoxiaowilliamwang/SJTU-Minhang/releases/latest/download/SJTU-Walk.zip)　·　[模型下载](https://github.com/xiaoxiaowilliamwang/SJTU-Minhang/releases/latest)　·　[操作说明](web/README.md)　·　[从源码构建](BUILD.md)
 
 ![思源门从三角网格到完整模型的过渡](images/cover.jpg)
 
@@ -10,11 +10,11 @@
 
 ## 三步进校园
 
-1. 下载 [SJTU-Walk.zip](https://github.com/xiaoxiaowilliamwang/SJTU-Minhang/releases/latest/download/SJTU-Walk.zip)，解压后用支持 WebGL 2 的电脑浏览器打开 **SJTU-Walk.html**。可以离线使用，无需安装 Python 或 Blender。
+1. [打开网页版，从思源门出发](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/)，也可以[直达三餐](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?third=1)或[主图书馆](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?library=1)。需要离线漫游时，下载 [SJTU-Walk.zip](https://github.com/xiaoxiaowilliamwang/SJTU-Minhang/releases/latest/download/SJTU-Walk.zip)，解压后用支持 WebGL 2 的电脑浏览器打开 **SJTU-Walk.html**。可以离线使用，无需安装 Python 或 Blender。
 2. 按 **G**，输入「思源门」「三餐」「东转」或「南体」，按回车直达。按 **M** 打开地图，选择目的地。
 3. 用 **WASD** 移动，拖动鼠标环顾。按 **1 / 2 / 3 / 4** 切换步行、骑行、飞行或驾驶。用 **− / +** 分别调速，汽车上限 30 km/h。按 **P** 跟随已规划的路线，按 **H** 隐藏界面。
 
-电脑性能有限时，在本地 HTML 地址末尾加 `?quality=low`。GitHub 的绿色 Code 按钮下载的是源码，预生成的场景请从上方链接下载。
+网页版按位置加载场景，初次访问建议连接 Wi-Fi。电脑性能有限时，可以[选择低画质](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?quality=low)，离线版在 HTML 地址末尾加 `?quality=low`。GitHub 的绿色 Code 按钮下载的是源码，预生成的场景请从上方链接下载。
 
 ## 选择模型
 
