@@ -772,12 +772,16 @@ class PlayerController{
    if(x>xmin-24&&x<xmax+24&&collision.floor(x,player.y)>=0)player.x=x;else if(Math.abs(dx)>.001)speed*=.8;
    if(y>ymin-24&&y<ymax+24&&collision.floor(player.x,y)>=0)player.y=y;else if(Math.abs(dy)>.001)speed*=.8
   }
+  this.gravity(dt)
+ }
+ gravity(dt){
   let ground=collision.floor(...pos());vz-=9.81*dt;player.z+=vz*dt;
   if(player.z<=ground){player.z=ground;vz=0}
  }
 }
-function jump(){if(state.mode==='walk'&&player.z<=collision.floor(...pos())+.01)vz=4.1}
+function jump(){if(state.hp&&state.mode==='walk'&&player.z<=collision.floor(...pos())+.01)vz=4.1}
 function turn(dx,dy){
+ if(state.hp===0)return;
  if(state.mode==='car'){
   if(dx||dy){drive.orbit=arc(drive.orbit+dx);drive.delay=1.34;pitch=clamp(pitch-dy,-1.22,-.105)}
  }else{player.yaw+=dx;pitch=clamp(pitch-dy,-1.565,1.48)}
@@ -785,6 +789,11 @@ function turn(dx,dy){
 class CameraController{
  view(){
   let {x,y,z,yaw}=player,fov=innerWidth<innerHeight?1.36:1.08;
+  if(state.fall){
+   const t=state.fall,drop=t*t*(3-2*t);
+   const settle=sin(t*Math.PI);
+   return {x,y,z:z+1.66-1.38*drop,yaw,pitch:pitch*(1-drop)+.105*drop+.16*settle,fov}
+  }
   if(state.mode==='walk'){z+=1.66;if(state.lens){
    fov=innerWidth<innerHeight?Math.min(1.49,state.lens*1.52):state.lens;
    // Frame the full line of lettering on portrait phones as well.
@@ -1212,7 +1221,7 @@ if(qs.get('play')==='pulse'){
  if(!qs.has('view'))setShot({place:'s4-5',pose:[37.192,-355.478,2.29,.012,1.08]});
  pulse.open()
 }
-const room=window.createRoom({state,stop,meet(host,slot){
+const room=window.createRoom({state,stop,ground:(x,y)=>collision.floor(x,y),meet(host,slot){
  if(host.mode==='fly')return;
  nav.stop();change('walk');
  // Spread the group out, leaving the host's own position clear.
@@ -1229,7 +1238,8 @@ function frame(t){
  try{
   let dt=prev?Math.min(.115,(t-prev)*.001):.016;prev=t;
   room.frame(dt);arena.frame();
-  if(state.hp&&!document.querySelector('dialog[open]')){if(preview.active)preview.update(t);else control.update(dt)}
+  if(!state.hp){keys.clear();joy=[0,0];look=[0,0];control.gravity(dt)}
+  else if(!document.querySelector('dialog[open]')){if(preview.active)preview.update(t);else control.update(dt)}
   state.camera=cam.view();state.dt=dt;state.elapsed=t/1000;
   if(state.pulse)pulse.frame(state.camera,dt,t);
   if(!state.pulse&&t-stamp>135){

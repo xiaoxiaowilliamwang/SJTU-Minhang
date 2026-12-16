@@ -940,6 +940,18 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
  const stats={failed,marks:0};
  let impacts,bar,footprint,arenaFX;
  const visitors=new Map;
+ function fallenMesh(r,color){
+  const key='down'+r.id;
+  if(!visitors.has(key)){
+   const {bytes,animate}=window.makeFall(Mesh,color,r.id);
+   const model=upload(bytes,false,true);
+   model.animate=animate;visitors.set(key,model)
+  }
+  const model=visitors.get(key),frame=model.animate(r.fall);
+  if(frame){g.bindBuffer(B,model.vbo);g.bufferSubData(B,0,frame)}
+  return model
+ }
+ function visitorYaw(r){return r.yaw+.56*r.fall*r.fall*(3-2*r.fall)}
  // The same topology is shared by the three gait poses. Only the XYZ
  // channels vary, so no per-frame mesh allocation is needed while walking.
  function visitorMesh(r,riding,gait,color){
@@ -977,6 +989,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    }`,base+`
    in vec2 offset;
    uniform vec2 feet;
+   uniform vec3 fallen;
    out vec4 col;
    void main(){
     vec2 end=-sun.xy*min(2.,1.55/max(sun.z,.15));
@@ -985,7 +998,13 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
     float projected=1.-smoothstep(spread*.55,spread+.14,length(offset-t*end));
     float contact=min(length(offset-feet),length(offset+feet));
     float shade=.46*(1.-smoothstep(.045,.28,contact))+.16*(1.-smoothstep(.1,.65,length(offset)));
-    col=vec4(.032,.055,.092,min(.7,shade+.32*projected*(1.-night)*(1.-rain)));
+    float standing=shade+.32*projected*(1.-night)*(1.-rain);
+    float along=dot(offset,fallen.xy);
+    float across=length(offset-along*fallen.xy);
+    float body=length(vec2(along,across*2.45));
+    float floorShade=.54*(1.-smoothstep(.4,1.18,body));
+    floorShade+=.27*(1.-smoothstep(.12,.78,length(vec2((along+.39)*2.6,across))));
+    col=vec4(.032,.055,.092,min(.7,mix(standing,floorShade,fallen.z)));
    }`)
  }
  function healthBar(){
@@ -1134,14 +1153,15 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
      g.bufferData(B,new Float32Array([r.x,r.y,r.z+.004,1,sin(r.yaw),cos(r.yaw)]),g.STREAM_DRAW);
      g.drawArraysInstanced(g.TRIANGLES,0,model.count,1);continue
     }
-    g.vertexAttrib2f(4,cos(r.yaw),-sin(r.yaw));
+    const yaw=visitorYaw(r),color=state.room.colors[r.id];
+    g.vertexAttrib2f(4,cos(yaw),-sin(yaw));
     g.vertexAttrib4f(3,r.x,r.y,r.z+.04,1);
     if(riding)draw(bike);
-    const step=r.mode==='walk'&&r.stride>.015?sin(r.step)*r.stride:0;
+    const step=r.hp&&r.mode==='walk'&&r.stride>.015?sin(r.step)*r.stride:0;
     const u=(picker||(q===0?compact:main)).u;
     if(step)g.uniform1f(u.gait,step);
-    g.vertexAttrib4f(3,r.x,r.y,r.z+.004,r.hp?1:.55);
-    draw(visitorMesh(r,riding,step,state.room.colors[r.id]));
+    g.vertexAttrib4f(3,r.x,r.y,r.z+.004,1);
+    draw(r.hp?visitorMesh(r,riding,step,color):fallenMesh(r,color));
     if(step)g.uniform1f(u.gait,0);
    }
    if(picker)g.uniform1i(picker.u.visitorId,0)
@@ -1274,6 +1294,8 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
     if(r.mode==='fly'||r.mode==='car'||hypot(x-r.x,y-r.y)>52)continue;
     const X=r.play?.197:.125,Y=(r.play?-.146:0)+.30*sin(r.step)*r.stride;
     g.uniform3f(footprint.u.origin,r.x,r.y,r.z+.018);
+    const yaw=visitorYaw(r);
+    g.uniform3f(footprint.u.fallen,sin(yaw),cos(yaw),r.fall);
     g.uniform2f(footprint.u.feet,X*cos(r.yaw)+Y*sin(r.yaw),Y*cos(r.yaw)-X*sin(r.yaw));
     g.drawArrays(g.TRIANGLE_STRIP,0,4)
    }
@@ -1284,16 +1306,16 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    arenaFX??=window.createArenaFX(g,base,program);
    arenaFX(uniforms,state.arena.effects,eye,front)
   }
-  if(state.pulse&&friends.length){
+  if(state.pulse&&state.hp&&friends.length){
    bar??=healthBar();uniforms(bar,false);g.bindVertexArray(null);
    for(const r of friends){
-    if(!r.play||state.arena.obscures(state.camera,r))continue;
+    if(!r.play||!r.hp||state.arena.obscures(state.camera,r))continue;
     const d=hypot(r.x-x,r.y-y,r.z-z);
     if(d>55)continue;
     stats.healthBars++;
     const width=Math.max(32,Math.min(86,470/d));
     g.uniform2f(bar.u.size,2*width/canvas.clientWidth,16/canvas.clientHeight);
-    g.uniform3f(bar.u.anchor,r.x,r.y,r.z+(!r.hp?1.24:2.02));
+    g.uniform3f(bar.u.anchor,r.x,r.y,r.z+2.02);
     g.uniform3f(bar.u.health,r.hp/100,+r.safe,+r.play);
     g.drawArrays(g.TRIANGLE_STRIP,0,4)
    }

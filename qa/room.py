@@ -105,9 +105,29 @@ def test(a, other):
             b.keyboard.press('v')
             expect(b.locator('#hpNumber')).to_have_text('50')
             a.wait_for_function('renderer.stats.healthBars===1')
+        if hp==0:
+            a.evaluate("campus.turn(.24,.21)")
+            b.wait_for_function("campus.state.fall===1",timeout=2400)
+            a.wait_for_function("campus.state.room.others.get(1).fall===1",timeout=2400)
+            assert a.evaluate('renderer.stats.healthBars')==0
+            assert b.evaluate('renderer.stats.healthBars')==0
+            assert b.evaluate('campus.state.camera.z-campus.state.player.z < .31')
+            expect(b.locator('#hpNumber')).to_be_hidden()
+            expect(b.locator('#blaster')).to_be_hidden()
+            expect(b.locator('#hpNote')).to_contain_text('倒地')
+            for key in ['v','2','Space']:
+                b.keyboard.press(key)
+            assert b.evaluate('campus.state.pulse && campus.state.slot===1')
+            capture(a,'fallen')
+            capture(b,'down')
+            a.evaluate("campus.turn(-.24,-.21)")
         sender.wait_for_timeout(230)
     b.wait_for_function('campus.state.hp===100',timeout=6000)
     a.wait_for_function('campus.state.room.others.get(1)?.safe')
+    b.wait_for_function("campus.state.fall===0 && campus.state.camera.z-campus.state.player.z>1.6")
+    expect(b.locator('#blaster')).to_be_visible()
+    assert a.evaluate('campus.state.room.others.get(1).fall===0')
+    print('Fall, camera, locked controls and recovery OK',flush=True)
     a.mouse.click(540,330)
     b.wait_for_timeout(340)
     assert b.evaluate('campus.state.hp')==100

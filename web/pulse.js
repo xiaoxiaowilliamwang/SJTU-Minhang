@@ -18,7 +18,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
  }
  function resetInput(){held=queued=focus=false;drag=null}
  function select(item){
-  if(!state.pulse||state.slot===item)return;
+  if(!state.pulse||!state.hp||state.slot===item)return;
   resetInput();state.slot=item;swap=.76;gesture=1;kick=flash=zoom=0;
   for(const b of slots)b.setAttribute('aria-pressed',Number(b.dataset.slot)===item);
   reloadBtn.hidden=item!==1;$('itemInfo').hidden=item===1;
@@ -31,7 +31,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
   reloadBtn.disabled=ammo===capacity||reloadLeft>0
  }
  function reload(){
-  if(!state.pulse||state.slot!==1||ammo===capacity||reloadLeft)return;
+  if(!state.pulse||state.hp===0||state.slot!==1||ammo===capacity||reloadLeft)return;
   queued=false;reloadLeft=reloadSeconds;showAmmo()
  }
  function open(){
@@ -46,12 +46,13 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
   syncSound();document.body.classList.add('shooting');layer.hidden=false
  }
  function close(){
-  if(!state.pulse)return;
+  if(!state.pulse||!state.hp)return;
   select(1);
   resetInput();sound.stop();model.clear();state.imprint=null;
   layer.hidden=true;document.body.classList.remove('shooting');leave();leave=null
  }
  function key(e){
+  if(state.hp===0)return true;
   if(e.code==='KeyV'){if(!e.repeat)state.pulse?close():open();return true}
   if(!state.pulse)return false;
   if(e.code==='KeyR'){if(!e.repeat)reload();return true}
@@ -65,6 +66,11 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
   return e.code==='KeyH'
  }
  function frame(cam,dt,t){
+  if(!state.hp){
+   resetInput();state.imprint=null;
+   kick=flash=zoom=0;gesture=1;lastPitch=null;swap=1;
+   return
+  }
   const dpr=Math.min(1.5,devicePixelRatio||1);
   const w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);
   if(prop.width!==w||prop.height!==h){prop.width=w;prop.height=h}
@@ -81,7 +87,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
   kick*=Math.exp(-dt*15);flash=Math.max(0,flash-dt*16);
   cam.pitch+=kick*.014;
   cam.fov*=1-.32*zoom;
-  if(!state.hp||document.querySelector('dialog[open]'))resetInput();
+  if(document.querySelector('dialog[open]'))resetInput();
   if(item!==1){
    gesture=Math.min(1,gesture+dt/.64);
    if(queued&&arena.use(item,cam.pitch)){gesture=0;swap=0}
@@ -102,6 +108,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
   model.draw({item,gesture,time:t/1000,dt,move,dx,dy,kick,flash,swap:Math.max(swap,lower),zoom,night:state.time==='20:00'})
  }
  function trigger(){
+  if(!state.hp)return;
   if(audio)sound.enable(true);
   held=true;queued=state.slot!==1||!reloadLeft
  }
@@ -119,7 +126,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
  function up(e){if(drag?.id===e.pointerId)drag=null}
  // Mouse events carry independent left and right button transitions.
  canvas.addEventListener('mousedown',e=>{
-  if(!state.pulse||e.sourceCapabilities?.firesTouchEvents)return;
+  if(!state.pulse||!state.hp||e.sourceCapabilities?.firesTouchEvents)return;
   if(e.button===2)focus=true;
   else if(e.button===0)trigger();
   else return;

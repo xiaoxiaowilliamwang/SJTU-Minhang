@@ -204,6 +204,10 @@ main .credit{bottom:8px;left:10px;color:#384f4c;text-shadow:0 1px 2px white}
 
 /* Optional first-person view. */
 body.shooting #scene{cursor:crosshair}
+body.down #scene{cursor:default}
+body.down :is(#pulse,#move){display:none}
+body.down #vitals>:not(#hpNote){display:none}
+body.down #hpNote{font-size:15px;padding:3px 5px}
 #pulse:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,#101b2826 100%)}
 body.shooting #hud{z-index:2}
 body.shooting #hud>*:not(.mobile):not(.credit),body.shooting .mobile>*:not(#move){display:none}

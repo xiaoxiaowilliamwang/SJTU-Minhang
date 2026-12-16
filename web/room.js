@@ -1,6 +1,6 @@
 'use strict';
 // A star of WebRTC data channels. Only the host owns slots, HP and timers.
-window.createRoom=function({state,stop,meet}){
+window.createRoom=function({state,stop,meet,ground}){
  const $=id=>document.getElementById(id),dialog=$('room'),info=$('roomInfo');
  const colors=['#258ad4','#ed7d38','#209b80','#ab72dc','#d45065','#c5a321'];
  const modes={walk:'步行',bike:'骑行',fly:'飞行',car:'汽车'};
@@ -11,7 +11,8 @@ window.createRoom=function({state,stop,meet}){
  let peer,server,code='',me=-1,host=false,timer,deadline,lastWorld,toast,rosterKey='',lastHp=100;
  const room=state.room={others,colors,frame,tag,show,use};
  const arena=state.arena;
- state.hp=100;
+ const recoveryMs=3000,fallMs=900;
+ state.hp=100;state.fall=0;
  function show(){
   stop();
   if(!dialog.open)dialog.showModal();
@@ -48,7 +49,7 @@ window.createRoom=function({state,stop,meet}){
   const old=peer;peer=server=null;
   clearTimeout(deadline);clearInterval(timer);
   links.clear();members.clear();others.clear();arena.reset();
-  host=false;me=-1;rosterKey='';state.hp=lastHp=100;
+  host=false;me=-1;rosterKey='';state.hp=lastHp=100;state.fall=0;
   old?.destroy();
   info.textContent=reason;updateUI();
   if(reason&&!dialog.open)notice(reason)
@@ -77,7 +78,10 @@ window.createRoom=function({state,stop,meet}){
  }
  function impact(a,b,points){
   b.hp=Math.max(0,b.hp-points);
-  if(!b.hp)b.until=performance.now()+3000;
+  if(!b.hp){
+   b.until=performance.now()+recoveryMs;
+   b.z=Math.max(0,ground(b.x,b.y))
+  }
   if(a.id===me)notice(b.hp?'命中  ·  −'+points:'对方正在恢复');
   else send(links.get(a.id),{hit:b.hp,points})
  }
@@ -97,19 +101,27 @@ window.createRoom=function({state,stop,meet}){
   if(host){Object.assign(members.get(me),pose());damage(me,id)}
   else {send(server,pose());send(server,{target:id})}
  }
+ // Send elapsed time, never a clock reading from another browser. A late joiner
+ // sees an already fallen player without replaying the beginning of the fall.
+ function downStart(p){
+  return performance.now()-(Number.isFinite(p.downMs)?Math.min(recoveryMs,Math.max(0,p.downMs)):0)
+ }
  function sync(){
   const self=members.get(me);
   if(!self)return;
   state.hp=self.hp;
+  if(self.hp)state.fall=0;
   if(self.hp<lastHp){
    $('vitals').animate([{background:'#ac392e'},{background:'#132427d9'}],380);
-   if(!self.hp)notice('生命值归零 · 3 秒后恢复')
+   if(!self.hp)state.downAt=downStart(self)
   }
   lastHp=self.hp;
   for(const [id,p] of members){
    if(id===me)continue;
-   if(!others.has(id))others.set(id,{...p,step:0,stride:0});
+   if(!others.has(id))others.set(id,{...p,step:0,stride:0,fall:0});
    const r=others.get(id);
+   if(p.hp)r.fall=0;
+   else if(r.hp||r.downAt==null)r.downAt=downStart(p);
    r.goal=p;r.hp=p.hp;r.safe=p.safe;r.play=p.play;r.mode=p.mode;r.slot=p.slot
   }
   for(const id of others.keys())if(!members.has(id))others.delete(id);
@@ -117,12 +129,13 @@ window.createRoom=function({state,stop,meet}){
  }
  function broadcast(){
   if(!host||me<0)return;
-  Object.assign(members.get(me),pose());
+  if(members.get(me).hp)Object.assign(members.get(me),pose());
   arena.resolve(members,impact);
   const now=performance.now(),players=[];
   for(const p of members.values()){
    if(!p.hp&&now>=p.until){p.hp=100;p.safe=true;p.until=now+1800}
    if(p.safe&&now>=p.until)p.safe=false;
+   p.downMs=p.hp?undefined:Math.round(recoveryMs-(p.until-now));
    const {last,until,ready,...publicPose}=p;
    players.push(publicPose)
   }
@@ -154,7 +167,7 @@ window.createRoom=function({state,stop,meet}){
    lastSeen=performance.now();
    const {x,y,z,yaw,mode,play}=m,p={x,y,z,yaw,mode,play,slot:[2,3].includes(m.slot)?m.slot:1};
    if(!members.has(id)){add(id,p);notice('玩家 '+(id+1)+' 加入了房间');broadcast()}
-   else Object.assign(members.get(id),p)
+   else if(members.get(id).hp)Object.assign(members.get(id),p)
   })
  }
  function receive(m){
@@ -219,8 +232,9 @@ window.createRoom=function({state,stop,meet}){
 
  let hudKey;
  function frame(dt){
-  const k=1-Math.exp(-dt*19);
+  const k=1-Math.exp(-dt*19),now=performance.now();
   for(const r of others.values()){
+   r.fall=r.hp?0:Math.min(1,(now-r.downAt)/fallMs);
    const p=r.goal,dist=Math.hypot(p.x-r.x,p.y-r.y,p.z-r.z);
    const t=dist>12?1:k;
    for(const a of ['x','y','z'])r[a]+=(p[a]-r[a])*t;
@@ -229,12 +243,17 @@ window.createRoom=function({state,stop,meet}){
    r.stride+=(Math.min(1,dist*5)-r.stride)*t
   }
   const hp=state.hp,safe=members.get(me)?.safe;
-  const key=[hp,safe,me,state.pulse].join();
+  const elapsed=hp?0:now-state.downAt;
+  state.fall=Math.min(1,elapsed/fallMs);
+  const seconds=Math.max(1,Math.ceil((recoveryMs-elapsed)/1000));
+  const key=[hp,safe,me,state.pulse,seconds].join();
   if(key===hudKey)return;
   hudKey=key;
+  document.body.classList.toggle('down',!hp);
+  $('pulseExit').disabled=!hp;
   $('vitals').hidden=!state.pulse;
   $('hpNumber').textContent=hp;$('hpFill').style.width=hp+'%';
-  $('hpNote').textContent=!hp?'恢复中':safe?'保护中':'';
+  $('hpNote').textContent=!hp?'倒地 · '+seconds+' 秒后恢复':safe?'保护中':'';
   $('vitals').style.setProperty('--life',hp<=25?'#ff7266':hp<=50?'#ffc15a':'#64e5ad')
  }
  $('roomBtn').onclick=show;

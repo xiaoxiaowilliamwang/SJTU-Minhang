@@ -1,8 +1,9 @@
 'use strict';
 // Original visitor mesh. Coordinates are in metres, Z up, +Y forward.
 // Cross-sections let the joints, folds and outfit share the same pose.
-window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1){
+window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1,rig){
  const m=new Mesh(),accent=color.match(/\w\w/g).map(n=>parseInt(n,16));
+ const part=name=>rig?.parts.push({name,start:m.values.length});
  const fabric=31,hard=32,lens=33;
  const ink=[31,35,37],rubber=[44,47,48],steel=[94,102,103],trim=[151,150,135];
  const field=slot%2?[131,124,101]:[77,98,113],web=slot%2?[82,84,69]:[52,66,75];
@@ -55,7 +56,10 @@ window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1){
   const ankle=[s*(active?.197:.125),riding?.02:(active?-.146*s:0)+.30*swing,
     riding?.387:.109+.11*Math.max(0,-swing)];
   const knee=[s*(active?.186:.148),riding?.18:(active?.157:.078)+.147*swing-.079*s*active,hipZ-.394];
+  if(rig)rig[s]={hip,knee,ankle};
+  part('thigh'+s);
   shell(knee,hip,[[0,.083,.088],[.1,.103,.099],[.18,.092,.092],[.3,.106,.111],[.72,.112,.126],[1,.102,.107]],pants);
+  part('shin'+s);
   shell(ankle,knee,[[.06,.07],[.2,.079],[.245,.092],[.295,.072],[.56,.088,.096],[.72,.081,.093],[.77,.099,.1],[.87,.085,.086],[1,.086,.091]],pants);
   const [x,y,z]=ankle;
   pad(x,y+.046,z-.081,.072,.143,.027,ink);
@@ -63,6 +67,7 @@ window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1){
   pad(x,y,z+.042,.073,.084,.098,rubber,fabric);
   pad(x,y+.144,z-.038,.068,.053,.037,ink);
   for(let j=0;j<4;j++)pad(x,y+.084,z+.003+j*.024,.048,.006,.005,steel);
+  part('thigh'+s);
   const [kx,ky,kz]=knee;
   pad(kx,ky+.037,kz,.089,.083,.11,web,fabric,.68);
   if(active){
@@ -74,6 +79,7 @@ window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1){
   pad(thigh[0]+s*.103,thigh[1],thigh[2],.029,.084,.098,shade(pants,.84),fabric);
   pad(thigh[0]+s*.12,thigh[1],thigh[2]+.062,.021,.088,.033,pants,fabric)
  }
+ part('body');
  shell([0,back,hipZ-.075],[0,back,hipZ+.10],[[0,.155,.09],[.4,.195,.13],[1,.164,.115]],pants);
  shell([0,back,hipZ],[0,front,shoulderZ+.061],[[0,.172,.123],[.18,.187,.139],[.25,.166,.118],[.32,.18,.134],[.76,.222,.142],[.9,.23,.122],[1,.115,.099]],coat);
  pad(0,back+.009,hipZ+.082,.202,.139,.043,rubber);
@@ -98,32 +104,44 @@ window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1){
 
  for(const s of [-1,1]){
   const shoulder=[s*.214,front,shoulderZ-.04];
-  const equipped=active&&(item===1||s>0);
+  const equipped=active&&(item===1||item>1&&s>0);
   const elbow=[s*(equipped?.285:.272),front+(riding?.087:equipped?(s>0?.037:.188):-.066-.098*s*step),shoulderZ-(equipped?(s>0?.317:.258):.319)];
-  const hand=riding?[s*.254,.25,1.088]:equipped?[s>0?.094:.028,front+(s>0?.309:.493),shoulderZ+(s>0?-.183:-.074)]:[s*.238,.026-.227*s*step,hipZ-.1];
+  const hand=riding?[s*.254,.25,1.088]:!equipped?[s*.238,.026-.227*s*step,hipZ-.1]:
+   item>1?[item===3?.159:.175,front+.34,shoulderZ-.15]:
+   [s>0?.142:.023,front+(s>0?.283:.493),shoulderZ+(s>0?-.154:-.074)];
+  if(rig)rig[s].shoulder=shoulder;
+  part('arm'+s);
   shell(elbow,shoulder,[[0,.071],[.07,.083],[.19,.074],[.35,.084],[.68,.096],[.94,.091],[1.14,.061]],coat);
   shell(hand,elbow,[[0,.048],[.19,.064],[.24,.058],[.52,.075],[.69,.083],[.75,.074],[.87,.086],[1,.075]],coat);
   const cuff=plus(hand,sub(elbow,hand),.209);
   shell(hand,cuff,[[.6,.071],[1,.069]],web);
   pad(...hand,.054,.066,.061,active?rubber:[205,155,113],fabric,.66);
-  if(active){
+  if(equipped){
+   // Local +Y is away from the chest. Keep the thumb on the near side.
+   const [x,y,h]=hand,reach=item===2?.08:.066;
    for(let i=0;i<4;i++){
-    const z=hand[2]-.037+i*.024;
-    pad(hand[0]+s*.042,hand[1]+.029,z,.017,.044,.012,ink,hard,.77);
-    pad(hand[0]+s*.025,hand[1]+.066,z,.022,.019,.012,rubber,fabric,.66)
+    const z=h-.037+i*.025;
+    strip([x,y+.038,z],[x-s*.056,y+reach,z],.015,ink,fabric);
+    strip([x-s*.056,y+reach,z],[x-s*(.094+.006*i),y+reach-.006,z+.003],.014,rubber,fabric)
    }
-   pad(hand[0]-s*.036,hand[1]+.024,hand[2]+.038,.022,.051,.023,rubber,hard,.74);
+   strip([x,y-.035,h-.004],[x-s*.036,y-reach,h+.017],.021,rubber,fabric);
+   strip([x-s*.036,y-reach,h+.017],[x-s*.086,y-reach,h+.04],.017,rubber,fabric);
+  }
+  if(active){
    pad(...cuff,.066,.059,.042,ink,fabric,.7)
   }
   const badge=plus(shoulder,sub(elbow,shoulder),.43);
   pad(badge[0]+s*.085,badge[1],badge[2],.014,.057,.065,web,fabric);
   pad(badge[0]+s*.099,badge[1],badge[2]+.018,.005,.048,.017,accent);
+  part('body');
   strip([s*.147,chestY-.16,hipZ+.46],[s*.127,front,shoulderZ+.056],.034,web);
   strip([s*.127,front,shoulderZ+.056],[s*.123,chestY+.15,hipZ+.401],.032,web);
   pad(s*.126,chestY+.136,hipZ+.448,.034,.024,.031,ink);
   pad(s*.126,chestY+.16,hipZ+.448,.023,.004,.014,steel)
  }
  // Shaped jaw, brow and a wrap-around visor. Team colours stay on small patches.
+ part('head');
+ if(rig)rig.neck=[0,headY-.03,eye-.139];
  const skin=[196,143,109];
  shell([0,headY,eye-.149],[0,headY,eye+.105],
   [[0,.055,.059,0,.023],[.15,.077,.087,0,.015],[.41,.094,.104],[.7,.098,.112],[.93,.086,.103],[1,.05,.064]],active?rubber:skin,fabric,16);
@@ -148,6 +166,7 @@ window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1){
    pad(s*.051,headY+.112,eye-.005,.053,.036,.037,[65,91,104],lens,.72);
    pad(s*.048,headY+.146,eye+.01,.033,.003,.004,[131,149,145],lens)
   }
+  if(!item)return m.bytes();
   if(item>1){
    const x=.083,y=front+.34,z=shoulderZ-.129;
    const smoke=item===3,r=smoke?.051:.067,h=smoke?.083:.069;
@@ -180,4 +199,66 @@ window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1){
   }
  }
  return m.bytes()
+};
+
+// Bind a second, empty-handed mesh for the short collapse. Keep the original
+// vertices so repeated falls always start from the same unscaled pose.
+window.makeFall=function(Mesh,color,slot){
+ const rig={parts:[]},bytes=window.makeVisitor(Mesh,color,0,false,true,slot,0,rig);
+ const src=new Float32Array(bytes.buffer),sn=new Int8Array(bytes.buffer);
+ const out=bytes.slice(),dst=new Float32Array(out.buffer),dn=new Int8Array(out.buffer);
+ const {cos,sin,hypot,acos,atan2}=Math;
+ const mix=(a,b,t)=>a+(b-a)*t;
+ function smooth(a,b,t){
+  const u=Math.max(0,Math.min(1,(t-a)/(b-a)));
+  return u*u*(3-2*u)
+ }
+ // Rotate about the local joint and pin it to the transformed parent.
+ function joint([x,y,z],[X,Y,Z],tilt,spread=0){
+  const a=cos(tilt),b=sin(tilt),c=cos(spread),d=sin(spread);
+  const tx=X-c*x-d*z,ty=Y-a*y+b*(c*z-d*x),tz=Z-b*y-a*(c*z-d*x);
+  return {
+   point:([u,v,w])=>[tx+c*u+d*w,ty+a*v-b*(c*w-d*u),tz+b*v+a*(c*w-d*u)],
+   transform(start,end){
+    for(let j=start*5;j<end*5;j+=5){
+     const u=src[j],v=src[j+1],w=src[j+2],h=c*w-d*u;
+     dst[j]=tx+c*u+d*w;dst[j+1]=ty+a*v-b*h;dst[j+2]=tz+b*v+a*h;
+     const n=j*4+12,i=sn[n],k=sn[n+1],l=sn[n+2],m=c*l-d*i;
+     dn[n]=Math.round(c*i+d*l);dn[n+1]=Math.round(a*k-b*m);dn[n+2]=Math.round(b*k+a*m)
+    }
+   }
+  }
+ }
+ let previous=-1;
+ function animate(t){
+  if(previous===t)return;
+  previous=t;
+  const drop=smooth(.015,.65,t),lean=smooth(.14,.84,t),relax=smooth(.26,.98,t);
+  const bend=smooth(0,.39,t)*(1-smooth(.39,.9,t));
+  const impact=smooth(.73,.85,t)*(1-smooth(.85,1,t));
+  const [,y,z]=rig[1].hip,center=[0,y-.205*bend+.06*lean,mix(z,.205,drop)];
+  const tilt=1.855*lean+.025*impact;
+  const joints={body:joint([0,y,z],center,tilt)};
+  joints.head=joint(rig.neck,joints.body.point(rig.neck),tilt+.31*relax);
+  for(const s of [-1,1]){
+   const {hip,knee,ankle,shoulder}=rig[s];
+   joints['arm'+s]=joint(shoulder,joints.body.point(shoulder),
+    1.36*lean+.11*bend-(s>0?.18:.068)*smooth(.8,1,t),-s*(s>0?1.18:.89)*relax);
+   // Two-link leg in the sagittal plane. The knees fold before the boots
+   // slide forward, keeping both leg lengths fixed all the way down.
+   const dy=knee[1]-hip[1],dz=hip[2]-knee[2],ey=ankle[1]-knee[1],ez=knee[2]-ankle[2];
+   const a=hypot(dy,dz),b=hypot(ey,ez);
+   const slide=smooth(.14,s>0?.99:.91,t);
+   const Y=mix(ankle[1],s>0?.717:.915,slide)-center[1];
+   const Z=center[2]-mix(ankle[2],s>0?.107:.091,slide)-.021*bend;
+   const r=Math.max(Math.abs(a-b)+.001,Math.min(a+b-.001,hypot(Y,Z))),axis=atan2(Y,Z);
+   const thigh=axis+acos((r*r+a*a-b*b)/(2*r*a))-atan2(dy,dz);
+   const shin=axis-acos((r*r+b*b-a*a)/(2*r*b))-atan2(ey,ez);
+   const upper=joints['thigh'+s]=joint(hip,[hip[0],center[1],center[2]],thigh);
+   joints['shin'+s]=joint(knee,upper.point(knee),shin)
+  }
+  rig.parts.forEach(({start,name},i)=>joints[name].transform(start,rig.parts[i+1]?.start??src.length/5));
+  return out
+ }
+ return {bytes,animate}
 };

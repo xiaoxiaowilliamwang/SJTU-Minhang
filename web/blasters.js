@@ -137,11 +137,11 @@ function model(item){
   for(let i=1;i<path.length;i++)band(c,path[i-1].slice(0,3),path[i].slice(0,3),path[i-1][3],path[i][3],k,n)
  }
  // A single continuous sweep avoids open wedges at the inside of a bent joint.
- function digit(path){
+ function digit(path,palm=false){
   const xyz=path.map(p=>p.slice(0,3));
   const rows=xyz.map((p,i)=>{
    const tangent=unit(sub(xyz[Math.min(i+1,xyz.length-1)],xyz[Math.max(0,i-1)]));
-   const a=unit(cross(tangent,[0,1,0])),b=cross(a,tangent);
+   const a=unit(cross(tangent,palm?[1,0,0]:[0,1,0])),b=cross(a,tangent);
    return Array.from({length:16},(_,j)=>{
     const t=j*Math.PI/8;
     return p.map((v,k)=>v+path[i][3]*(a[k]*Math.cos(t)+b[k]*Math.sin(t)))
@@ -151,7 +151,7 @@ function model(item){
    const A=rows[i-1],B=rows[i];
    for(let j=0;j<16;j++){
     const l=(j+1)%16;
-    const overlay=(i===3||i===4||i===6||i===7||i===9||i===10)&&j>=5&&j<11;
+    const overlay=!palm&&(i===3||i===4||i===6||i===7||i===9||i===10)&&j>=5&&j<11;
     face(overlay?0x333731:0x222523,overlay?2:6,[A[j],B[j],B[l],A[l]])
    }
   }
@@ -227,40 +227,46 @@ function model(item){
    const x=1.203-.053*i,y=-1.983+.091*i,z=3.995+.046*i;
    band(i===2?cloth:leather,[x,y,z],[x-.046,y+.078,z+.039],.693-i*.014,.682-i*.014,2,18)
   }
-  curve(leather,[[.993,-1.603,4.188,.603],[.898,-1.291,4.351,.599],[.76,-.875,4.72,.589],[.797,-.49,4.748,.576],[.799,-.101,4.86,.43]],6,18);
-  curve(cloth,[[1.079,-1.26,4.17,.349],[1.103,-.862,4.295,.406],[1.104,-.59,4.37,.384],[1.063,-.243,4.49,.292]],2,14);
+  const grip=smoke?.58:.75;
+  // Right palm connects to the cuff on the camera-right side of the prop.
+  digit([[.995,-1.65,4.188,.573],[.898,-1.291,4.351,.604],[grip+.12,-.864,4.68,.614],
+    [grip+.24,-.48,4.964,.47],[grip+.221,-.07,5.064,.363],[grip+.18,.089,5.093,.273],[grip+.137,.18,5.142,.169]],true);
+  digit([[1.079,-1.26,4.17,.349],[grip+.383,-.849,4.461,.386],[grip+.393,-.44,4.723,.321],
+    [grip+.375,-.139,4.942,.218],[grip+.26,.038,5.06,.168]],true);
   for(let i=0;i<4;i++){
-   const x=.935+i*.125;
-   curve(leather,[[x-.029,-1.35,3.855,.054],[x,-1.13,3.794,.062],[x+.062,-.864,3.88,.052]],2,8)
+   const x=.955+i*.113;
+   curve(leather,[[x-.029,-1.35,3.855,.054],[x,-1.13,3.794,.062],[x+.062,-.864,3.976,.052]],2,8)
   }
   band(ink,[1.02,-1.612,4.116],[.903,-1.42,4.231],.653,.639,3,24);
   for(let i=0;i<2;i++){
    const t=i*.127;
    band(0x484b42,[1.007-.6*t,-1.59+t,4.13+.58*t],[.999-.6*t,-1.576+t,4.138+.58*t],.655-i*.009,.655-i*.009,2,24)
   }
-  // A bent thumb emerges behind the far side.
-  const thumb=smoke?-.554:-.691;
-  curve(leather,[[.641,-.42,5.47,.284],[.264,-.156,5.604,.236],[-.248,-.068,5.555,.195],
-    [thumb+.11,-.144,5.36,.176],[thumb,-.031,5.156,.165],[thumb-.012,.162,5.025,.159],[thumb+.014,.274,4.978,.117],[thumb+.03,.308,4.969,.071]],6,16);
-  band(pad,[thumb-.128,.014,5.104],[thumb-.116,.202,5.002],.052,.062,2);
-  // Each knuckle follows the curved silhouette, with a separate rolled fingertip.
+  // Keep the four fingers behind the prop (+Z), clear of its near face.
   for(let i=0;i<4;i++){
-   const y=[.033,-.202,-.439,-.682][i],size=[.135,.14,.126,.112][i];
-   const r=radiusAt(y)+size*.77,opening=[-.26,-.453,-.401,-.279][i]+(smoke?-.08:0);
-   const path=[];
-   const tip=[.17,.71,.94,1,.975,.889,1,.95,.914,1.11,1.16];
-   for(let j=0;j<tip.length;j++){
-    const a=opening+[0,.041,.111,.235,.436,.527,.64,.83,.947,1.123,1.33][j];
-    const t=j/10;
-    const lift=(1.15-i)*.042*(1-t)-.052*Math.sin(t*Math.PI)+.016*Math.sin(3*t*Math.PI);
-    path.push([r*Math.sin(a)+(.179+.048*i)*t*t,y+.046+lift-.086*t-.038*t*t,5-r*Math.cos(a)-.36*t*t-.027*i,size*tip[j]])
-   }
+   const y=[.189,-.083,-.358,-.607][i],size=[.134,.145,.134,.116][i];
+   const start=[-1.44,-1.57,-1.49,-1.31][i];
+   const path=[.2,.72,.97,1,.92,1,.98,.94,1,1.12,1.26,1.32].map((scale,j)=>{
+    const t=[0,.023,.05,.105,.18,.25,.325,.435,.58,.75,.91,1][j];
+    const a=start+(1.5-start)*t;
+    const h=y+.045*Math.sin(t*Math.PI)-.064*t+.043*(1-t)*(1-i);
+    const r=radiusAt(h)+size*.84+.124*t**4-.034*(1-t)**5;
+    return [r*Math.sin(a),h,5+r*Math.cos(a),size*scale]
+   });
    digit(path);
-   const [x,Y,z]=path[9];
-   curve(ink,[[x,Y,z,.156],[.872,Y-.016,4.269,.173],[1.123,Y-.044,4.39,.153]],3,12);
-   box(cloth,.94,Y+.025,4.109,.342,size*1.41,.13,.051,2);
-   for(let j=0;j<3;j++)box(leather,.876+j*.066,Y+.031,4.037,.026,size*1.06,.026,.011,3)
+   const [x,h,z,r]=path.at(-1);
+   band(cloth,[x-.028,h,z+.074],[x+.065,h-.057,z-.192],r*1.04,r,2,14)
   }
+  // The opposing thumb runs across the near face, with a tapered thenar pad.
+  const z=5-grip;
+  digit([[-.234,.216,z-.082,.038],[-.201,.206,z-.103,.112],[-.143,.183,z-.127,.154],
+   [.012,.139,z-.146,.17],[.158,.081,z-.146,.178],[.234,.043,z-.13,.165],
+   [.358,-.026,z-.102,.179],[.477,-.124,z-.068,.195],[.565,-.228,z-.017,.232],
+   [.649,-.371,z+.051,.315],[.764,-.579,z+.12,.365],[.858,-.861,4.376,.419],[.949,-1.16,4.354,.344]]);
+  // Raised piping along the glove's outer panel.
+  for(const offset of [0,.062])curve(0x45463d,[[1.32+offset,-1.17,3.993,.016],
+   [grip+.601+offset,-.83,4.161,.019],[grip+.617+offset,-.517,4.428,.016],
+   [grip+.57+offset,-.291,4.679,.014]],2,8);
   return {verts:new Float32Array(data),gloveStart}
  }
  curve(fabric,[[-4.89,-3.09,3.31,.724],[-3.66,-2.71,4.016,.671],[-3.47,-2.66,4.103,.701],
@@ -288,16 +294,12 @@ function model(item){
   curve(rubber,[[-.45,-1.203,z,size*1.16],[.137,-1.146,z,size],[.48,-.892,z,size],[.564,-.587,z,size*.86]]);
   band(pad,[.032,-1.218,z],[.288,-1.103,z],.115,.104,2,8)
  }
- for(let i=0;i<3;i++){
-  const x=-1.017+.023*i,z=6.28+i*.092;
-  band(0x393c35,[x,-1.22,z],[x-.033,-.98,z+.07],.063,.065,2,10)
- }
- curve(pad,[[-.726,-1.386,6.144,.256],[-.871,-.976,6.363,.243],[-.768,-.473,6.59,.219],[-.575,-.278,6.983,.178]]);
- curve(rubber,[[-.841,-.585,6.561,.215],[-.708,-.371,6.795,.212],[-.538,-.215,6.996,.151]]);
- curve(pad,[[-.983,-1.083,6.229,.127],[-1.014,-.897,6.346,.145],[-.989,-.694,6.454,.102]],0,8);
- band(rubber,[-.923,-.757,6.453],[-.923,-.706,6.489],.212,.211,2);
- band(tone,[-.894,-.714,6.497],[-.894,-.684,6.522],.215,.204,3);
- curve(0x272b2b,[[-.655,-1.127,6.285,.324],[-.662,-.799,6.47,.266],[-.527,-.473,6.688,.178]],2,12);
+ // Left thumb lies on the visible side. The fingers curl underneath to +X.
+ digit([[-.548,-.12,7.172,.043],[-.594,-.145,7.129,.114],[-.645,-.188,7.042,.159],
+   [-.718,-.256,6.902,.182],[-.794,-.349,6.755,.197],[-.818,-.401,6.674,.18],
+   [-.851,-.484,6.569,.209],[-.871,-.641,6.419,.222],[-.874,-.73,6.365,.21],
+   [-.836,-.916,6.249,.262],[-.758,-1.148,6.172,.327],[-.682,-1.401,6.099,.379]]);
+ curve(pad,[[-.99,-1.22,6.116,.063],[-1.032,-.984,6.203,.074],[-1.047,-.791,6.361,.057]],2,12);
  for(let i=0;i<3;i++){
   const z=6.36+.23*i;
   band(mid,[-.947,-1.343,z],[-.913,-1.13,z+.035],.091,.088,2,8);

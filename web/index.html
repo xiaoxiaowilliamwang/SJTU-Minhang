@@ -139,7 +139,7 @@
 <dialog id="room" aria-labelledby="roomTitle">
  <div class="row"><h2 id="roomTitle">好友联机</h2><button id="roomClose" aria-label="关闭联机窗口">×</button></div>
  <div id="roomStart">
-  <p>最多 6 人一起逛校园。双方都按 V 进入对战后，命中才会扣血。生命值归零后 3 秒恢复。</p>
+  <p>最多 6 人一起逛校园。双方都按 V 进入对战后，命中才会扣血。生命值归零时角色倒地，3 秒后原地恢复。</p>
   <button class="primary" id="hostRoom">创建房间</button>
   <form id="enterRoom"><input id="roomCode" aria-label="房间码" placeholder="输入房间码或邀请链接" autocomplete="off" maxlength="240" required><button>加入</button></form>
   <small>联机使用 PeerJS 公共信令服务，由浏览器直接连接，可能向对方透露网络地址。只和信任的朋友分享房间。房主离开后房间关闭。</small>
