@@ -7,7 +7,7 @@
 <title>上海交通大学闵行校区 · 3D 漫游模拟器</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23932332'/%3E%3Cpath d='M4 25H28M8 25V12L16 6L24 12V25M13 25V16H19V25' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
 <meta name="description" content="打开浏览器逛上海交大闵行校区，步行、骑车、开车或飞行。独立制作的开源 3D 校园。">
-<link rel="stylesheet" href="style-00f9f41a25a1.css">
+<link rel="stylesheet" href="style-d3b767bbf913.css">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute">
@@ -55,8 +55,15 @@
  <button id="tourBtn" title="地标直达 G" aria-haspopup="dialog" aria-controls="tour"><svg><use href="#i-map"/></svg>地标直达 <kbd>G</kbd></button><button id="searchBtn" title="搜索地点 M"><svg><use href="#i-search"/></svg>校园地图 <kbd>M</kbd></button>
  </div></div>
  <div id="combatTips">对战时仅可步行和跳跃。数字键 1–3 切换装备，按 R 换弹。返回游览后可切换交通方式和使用地图。</div>
+ <div id="quality" role="radiogroup" aria-labelledby="qualityTitle" aria-describedby="qualityHint">
+  <div class="row"><h3 id="qualityTitle">画质</h3><small id="qualityHint" aria-live="polite"></small></div>
+  <label><input type="radio" name="quality" value="auto" checked><span>自动</span></label>
+  <label><input type="radio" name="quality" value="low"><span>流畅</span></label>
+  <label><input type="radio" name="quality" value="mid"><span>均衡</span></label>
+  <label><input type="radio" name="quality" value="high"><span>高清</span></label>
+ </div>
  <div class="choices">
- <button id="weather" aria-label="光照与天气" title="光照与天气"><svg><use id="weatherIcon" href="#i-sun"/></svg>环境与画质</button><button id="musicBtn" type="button" aria-label="背景音乐" aria-pressed="false" aria-keyshortcuts="B" title="开启背景音乐（B）">
+ <button id="weather" aria-label="光照与天气" title="光照与天气"><svg><use id="weatherIcon" href="#i-sun"/></svg>光照与天气</button><button id="musicBtn" type="button" aria-label="背景音乐" aria-pressed="false" aria-keyshortcuts="B" title="开启背景音乐（B）">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M3 9h4l5-4v14l-5-4H3Z"/>
       <path class="muted" d="m16 10 5 5m0-5-5 5"/>
@@ -68,7 +75,6 @@
  <section id="settings" hidden>
 <h3>光照</h3><div id="times"></div>
 <label>阴雨天气 <input id="rain" type="checkbox"></label>
-<label>渲染画质 <select id="quality"><option value="auto">自适应</option><option value="high">高</option><option value="mid">中</option><option value="low">低</option></select></label>
 </section>
 
 </dialog>
@@ -178,14 +184,14 @@ window.addEventListener('error',function(event){
 <script src="data-84cc3682e19f.js"></script>
 <script src="tiles-398b3e408443.js"></script>
 <script src="impacts-374370b2a8c7.js"></script>
-<script src="avatar-18a6c6f41d43.js"></script>
-<script src="render-a391ceb41d8e.js"></script>
+<script src="avatar-7a83213fe10c.js"></script>
+<script src="render-4faa1d2a43db.js"></script>
 <script src="blasters-40e5d388680f.js"></script>
 <script src="pulse-sound-50e86ccb798b.js"></script>
 <script src="arena-35468b776ed6.js"></script>
-<script src="pulse-1e9de22d18c2.js"></script>
+<script src="pulse-53a2b01f491e.js"></script>
 <script src="peerjs-3eb8ec4cee63.js"></script>
 <script src="room-net-3ceeecaa6bbe.js"></script>
-<script src="room-5160ee5df79b.js"></script>
-<script src="app-78a1270e9869.js"></script>
+<script src="room-d4167c7f6989.js"></script>
+<script src="app-f7a06435a1c4.js"></script>
 </body></html>
