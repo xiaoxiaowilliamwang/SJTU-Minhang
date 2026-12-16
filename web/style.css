@@ -210,7 +210,23 @@ body.down #vitals>:not(#hpNote){display:none}
 body.down #hpNote{font-size:15px;padding:3px 5px}
 #pulse:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,#101b2826 100%)}
 body.shooting #hud{z-index:2}
-body.shooting #hud>*:not(.mobile):not(.credit),body.shooting .mobile>*:not(#move){display:none}
+body.shooting #hud>*:not(.mobile):not(.credit):not(#mini),body.shooting .mobile>*:not(#move),body.shooting:not(.withFriends) #mini{display:none}
+body.withFriends #mini{display:block}
+body.withFriends #mini .north{right:5px;top:5px;width:16px;height:16px;font:700 10px/16px system-ui}
+body.shooting #mini .detail{display:none}
+body.shooting #miniCanvas{height:100%}
+body.shooting.withFriends #mini{width:180px;height:140px}
+@media(pointer:coarse),(max-width:670px),(max-height:500px){
+ body.withFriends #mini,body.shooting.withFriends #mini{top:62px;bottom:auto;width:156px;height:156px}
+ body.shooting.withFriends #mini{height:120px}
+ body.withFriends #routeBox{top:225px}
+}
+@media(max-height:500px){
+ body.withFriends #mini,body.shooting.withFriends #mini{top:58px;width:156px;height:120px}
+ body.withFriends #routeBox{top:65px;max-width:calc(100% - 324px)}
+ body.withFriends #mini .detail{display:none}
+ body.withFriends #miniCanvas{height:100%}
+}
 #pulse{position:fixed;inset:0;pointer-events:none}
 #pulseReload:disabled{color:inherit;cursor:default}
 #pulseAmmo{font:700 18px/1 system-ui;font-variant-numeric:tabular-nums;min-width:2ch;text-align:right}
@@ -241,8 +257,14 @@ body.shooting #hud>*:not(.mobile):not(.credit),body.shooting .mobile>*:not(#move
 #liveCode{font:700 16px monospace;letter-spacing:1px;user-select:all}
 #copyRoom{margin-left:auto;padding:0 8px;height:34px}
 #roster{border-top:1px solid #dde3de;padding:8px 0;margin-bottom:10px}
-#roster div{display:flex;align-items:center;gap:9px;height:38px}
-#roster i{width:12px;height:12px;border-radius:50%}
+#roster div{display:flex;align-items:center;gap:7px;min-height:40px;flex-wrap:wrap}
+#roster i{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:3px solid;color:white;background:#142e39;font:700 12px system-ui}
+#roster [data-friend]{font-size:13px;font-variant-numeric:tabular-nums}
+#roster button{padding:0 9px;height:33px;background:#e3eeea;color:#204c44}
+#roster button:after{content:'›';font-size:17px}
+#friendFocus{background:#e3eeea;color:#204c44;padding:10px 12px;border-radius:10px}
+#friendFocus:not([hidden])+#choice{display:none}
+#map:has(#friendFocus:not([hidden])) #matches button[aria-current=true]{background:none;color:inherit}
 #roster b{margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums}
 #leaveRoom{color:#963f36}
 #connecting{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:15px;font-size:14px}

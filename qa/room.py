@@ -61,12 +61,16 @@ def test(a, other):
     print('Two browsers connected', route, flush=True)
     a.keyboard.press('l')
     expect(a.locator('#roster div')).to_have_count(2)
+    expect(a.locator('#roster button[data-friend="1"]')).to_contain_text(' m')
     assert '♥' not in a.locator('#roster').inner_text()
     for p in (a,b):
         expect(p.locator('#vitals')).to_be_hidden()
         assert p.evaluate('renderer.stats.healthBars')==0
     capture(a, 'roster')
-    a.locator('#playRoom').click()
+    a.locator('#roster button[data-friend="1"]').click()
+    expect(a.locator('#friendName')).to_contain_text('玩家 2')
+    assert a.evaluate('campus.map.tracking===1 && campus.map.badges.length===1')
+    a.keyboard.press('Escape')
     b.keyboard.down('w')
     try:
         a.wait_for_function('campus.state.room.others.get(1).stride>.10',timeout=7000)
@@ -79,6 +83,7 @@ def test(a, other):
         a.wait_for_function('m => campus.state.room.others.get(1)?.mode===m',arg=mode,timeout=8000)
     a.keyboard.press('v')
     a.wait_for_timeout(500)
+    expect(a.locator('#miniCanvas')).to_be_visible()
     expect(a.locator('#vitals')).to_be_visible()
     assert a.evaluate('renderer.stats.healthBars')==0
     expect(b.locator('#vitals')).to_be_hidden()

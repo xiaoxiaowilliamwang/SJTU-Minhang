@@ -5,7 +5,7 @@ function run(interval){
  const elements=new Map();
  function element(id){
   if(!elements.has(id))elements.set(id,{
-   classList:{toggle(){}},style:{setProperty(){}},querySelector:element,
+   classList:{toggle(){}},style:{setProperty(){}},dataset:{},querySelector:element,
    append(){},replaceChildren(){},animate(){},close(){}
   });
   return elements.get(id)

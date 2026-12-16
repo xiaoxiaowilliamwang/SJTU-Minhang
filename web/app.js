@@ -831,6 +831,62 @@ class CameraController{
  }
 }
 const control=new PlayerController,cam=new CameraController;
+// Project distant friends along their bearing to the map edge. Keep badges
+// clear of the player, controls and one another, even at the same spawn.
+function friendMarkers(px,py,w,h,full){
+ const badges=[],cx=w/2,cy=h/2,pad=19;
+ const mx=px(player.x),my=py(player.y);
+ const free=(x,y)=>hypot(w-(full?22:13)-x,y-(full?21:13))>(full?24:20)&&
+  !(full&&x>w-82&&y>h-190)&&!(full&&x<190&&y>h-50);
+ for(const p of state.room.others.values()){
+  const dx=px(p.x)-cx,dy=py(p.y)-cy;
+  const factor=Math.max(1,Math.abs(dx)/(cx-pad),Math.abs(dy)/(cy-pad));
+  const ax=cx+dx/factor,ay=cy+dy/factor,angle=atan2(dy,dx),edge=factor>1;
+  const tx=edge?17*cos(angle):0,ty=edge?17*sin(angle):0;
+  const clear=(x,y)=>free(x,y)&&free(x+tx,y+ty)&&hypot(x-mx,y-my)>=25&&
+   badges.every(b=>hypot(x-b.x,y-b.y)>=24&&hypot(x+tx-b.x,y+ty-b.y)>=13&&
+    hypot(x-b.x-b.tx,y-b.y-b.ty)>=13);
+  let x=ax,y=ay;
+  if(!clear(x,y)){
+   // Prefer the original bearing at close range and the same edge at long range.
+   let best=Infinity;
+   for(let r=13;r<=208&&r<best+26;r+=13)for(let i=0;i<24;i++){
+    const a=angle+i*Math.PI/12;
+    const X=clamp(ax+cos(a)*r,pad,w-pad),Y=clamp(ay+sin(a)*r,pad,h-pad);
+    if(!clear(X,Y))continue;
+    const inset=edge?Math.min(X,w-X,Y,h-Y)-pad:0;
+    const forward=(X-cx)*cos(angle)+(Y-cy)*sin(angle);
+    const score=hypot(X-ax,Y-ay)+inset*.45+(edge?Math.max(0,16-forward)*4:0)+i*.001;
+    if(score<best){x=X;y=Y;best=score}
+   }
+  }
+  badges.push({id:p.id,x,y,ax,ay,angle,edge,tx,ty})
+ }
+ return badges
+}
+function drawFriends(c,badges){
+ if(!badges.length)return;
+ c.save();c.lineJoin='round';c.textAlign='center';c.textBaseline='middle';c.font='bold 12px system-ui';
+ for(const b of badges)if(!b.edge&&hypot(b.x-b.ax,b.y-b.ay)>12){
+  c.beginPath();c.moveTo(b.ax,b.ay);c.lineTo(b.x,b.y);
+  c.strokeStyle='white';c.lineWidth=4;c.stroke();
+  c.strokeStyle=state.room.colors[b.id];c.lineWidth=2;c.stroke()
+ }
+ for(const b of badges){
+  c.save();c.translate(b.x,b.y);
+  const color=state.room.colors[b.id];
+  c.fillStyle='#142e39';c.strokeStyle='white';c.lineWidth=2;
+  if(b.edge){
+   c.save();c.rotate(b.angle);
+   c.beginPath();c.moveTo(7,-7);c.lineTo(17,0);c.lineTo(7,7);c.closePath();c.stroke();c.fill();
+   c.restore()
+  }
+  c.beginPath();c.arc(0,0,10,0,Math.PI*2);c.fill();c.stroke();
+  c.beginPath();c.arc(0,0,8.5,0,Math.PI*2);c.strokeStyle=color;c.lineWidth=3;c.stroke();
+  c.fillStyle='white';c.fillText(String(b.id+1),0,.5);c.restore()
+ }
+ c.restore()
+}
 class CampusMap{
  constructor(){
   this.cx=center[0];this.cy=center[1];this.labels=[];
@@ -864,12 +920,24 @@ class CampusMap{
   }
  }
  fit(){
+  this.tracking=null;
   let a=$('atlas');this.cx=center[0];this.cy=center[1];this.scale=this.min=.92*Math.min(a.clientWidth/(xmax-xmin),a.clientHeight/(ymax-ymin));this.paint(true)
  }
  zoom(k){this.scale=clamp(this.scale*k,this.min,6);this.paint(true)}
  paint(full=false){
   let a=$(full?'atlas':'miniCanvas'),c=a.getContext('2d'),w=a.clientWidth,h=a.clientHeight,r=Math.min(devicePixelRatio,2);
   if(!w||!h)return;
+  const friends=state.room?.others;
+  if(full){
+   const p=friends?.get(this.tracking),tag=$('friendFocus');
+   tag.hidden=!p;
+   if(p){
+    this.cx=p.x;this.cy=p.y;
+    $('friendName').textContent=(p.id?'玩家 '+(p.id+1):'房主')+' · '+state.room.bearing(p);
+    const near=manager.nearest([p.x,p.y]);
+    $('friendPlace').textContent=(dist(near.p,[p.x,p.y])<120?near.name+'附近 · ':'')+'拖动地图停止跟随'
+   }else this.tracking=null
+  }
   if(a.width!==Math.round(w*r)||a.height!==Math.round(h*r)){a.width=Math.round(w*r);a.height=Math.round(h*r)}
   c.setTransform(r,0,0,r,0,0);c.fillStyle='#e9ece5';c.fillRect(0,0,w,h);
   let s=full?this.scale:Math.min(.64,Math.min(w,h)/Math.max(200,player.z*2)),x=full?this.cx:player.x,y=full?this.cy:player.y;
@@ -895,18 +963,19 @@ class CampusMap{
     boxes.push({x:X,y:Y,w:W,o})
    }
   }
-  if(state.room)for(const r of state.room.others.values()){
-   c.beginPath();c.arc(px(r.x),py(r.y),full?6:4,0,Math.PI*2);
-   c.fillStyle=state.room.colors[r.id];c.fill();c.lineWidth=2;c.strokeStyle='white';c.stroke()
-  }
+  const badges=friends?.size?friendMarkers(px,py,w,h,full):[];
+  if(full)this.badges=badges;
+  drawFriends(c,badges);
   c.save();c.translate(px(player.x),py(player.y));c.rotate(player.yaw);
   c.beginPath();c.moveTo(0,-12);c.lineTo(8,9);c.lineTo(0,5);c.lineTo(-8,9);c.closePath();c.lineWidth=3;c.strokeStyle='white';c.stroke();c.fillStyle='#2066ac';c.fill();c.restore();
   let bar=full?([500,200,100,50,20,10,5].find(m=>m*s<95)||5):([500,200,100,50,20].find(m=>m*s<48)||10);
+  if(badges.some(b=>b.x<bar*s+26&&b.y>h-34))return;
   c.fillStyle='#1b3236';c.font='600 10px system-ui';c.fillRect(9,h-(full?29:10),bar*s,2);c.fillText(bar+' m',9,h-(full?37:18))
  }
 }
 const map=new CampusMap,dialog=$('map'),atlas=$('atlas'),query=$('query');
 function select(o,center=false){
+ map.tracking=null;
  chosen=o;$('selected').textContent=o.name;
  $('info').textContent='直线约 '+Math.round(dist(pos(),o.p))+' 米'+(o.f.meshHeight10?'　'+(o.f.modelLevels10?o.f.modelLevels10+' 层 · ':'')+'模型高 '+Number(o.f.meshHeight10).toFixed(1)+' m':o.f.meshHeight9?'　模型最高点 '+o.f.meshHeight9+' m':o.f.meshHeight8?'　模型最高点 '+o.f.meshHeight8+' m':o.f.height?'　'+(o.f.heightEstimated?'估高 ':'高度 ')+o.f.height+' m':'');
  if(center){map.cx=o.p[0];map.cy=o.p[1];map.scale=Math.max(map.scale,.93)}
@@ -950,16 +1019,24 @@ function openMap(){if(state.pulse)return;
  stop();$('settings').hidden=true;dialog.showModal();query.value='';map.fit();list();$('fit').focus()
 }
 query.oninput=list;query.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('matches').querySelector('button')?.click()};
-$('mini').onclick=$('searchBtn').onclick=openMap;
+function locateFriend(id){
+ if(state.pulse||!state.room.others.has(id))return;
+ if(!dialog.open)openMap();
+ map.tracking=id;map.scale=Math.max(map.scale,1.5);map.paint(true)
+}
+$('mini').onclick=()=>state.pulse?state.room.show():openMap();
+$('searchBtn').onclick=openMap;
 $('airview').onclick=()=>{dialog.close();overview()};
 $('plus').onclick=()=>map.zoom(1.5);$('minus').onclick=()=>map.zoom(1/1.5);$('fit').onclick=()=>map.fit();
 atlas.onwheel=e=>{e.preventDefault();map.zoom(Math.exp(-e.deltaY*.0015))};
 let mpress;
 atlas.onpointerdown=e=>{atlas.setPointerCapture(e.pointerId);mpress=[e.clientX,e.clientY,map.cx,map.cy]};
-atlas.onpointermove=e=>{if(mpress){map.cx=mpress[2]-(e.clientX-mpress[0])/map.scale;map.cy=mpress[3]+(e.clientY-mpress[1])/map.scale;map.paint(true)}};
+atlas.onpointermove=e=>{if(mpress&&hypot(e.clientX-mpress[0],e.clientY-mpress[1])>=6){map.tracking=null;map.cx=mpress[2]-(e.clientX-mpress[0])/map.scale;map.cy=mpress[3]+(e.clientY-mpress[1])/map.scale;map.paint(true)}};
 atlas.onpointerup=e=>{
  if(mpress&&hypot(e.clientX-mpress[0],e.clientY-mpress[1])<6){
   let x=e.offsetX,y=e.offsetY,o=map.labels.find(b=>Math.abs(b.x-x)<b.w/2&&Math.abs(b.y-y)<11)?.o;
+  const badge=map.badges.find(b=>hypot(x-b.x,y-b.y)<13);
+  if(badge){mpress=null;locateFriend(badge.id);return}
   let p=[map.cx+(x-atlas.clientWidth/2)/map.scale,map.cy-(y-atlas.clientHeight/2)/map.scale];
   if(!o)o=places.find(o=>(o.f.meshHeight10||o.f.height)&&inside(p,o.f.points));
   if(!o)o={name:'地图选点',target:p,p,f:{name:'地图选点'}};
@@ -1249,7 +1326,7 @@ if(qs.get('play')==='pulse'){
  if(!qs.has('view'))setShot({place:'s4-5',pose:[37.192,-355.478,2.29,.012,1.08]});
  pulse.open()
 }
-const room=window.createRoom({state,stop,ground:(x,y)=>collision.floor(x,y),meet(host,slot){
+const room=window.createRoom({state,stop,locate:locateFriend,ground:(x,y)=>collision.floor(x,y),meet(host,slot){
  if(host.mode==='fly')return;
  nav.stop();change('walk');
  // Spread the group out, leaving the host's own position clear.
@@ -1269,17 +1346,21 @@ function frame(t){
   else if(!document.querySelector('dialog[open]')){if(preview.active)preview.update(t);else control.update(dt)}
   state.camera=cam.view();state.dt=dt;state.elapsed=t/1000;
   if(state.pulse)pulse.frame(state.camera,dt,t);
-  if(!state.pulse&&t-stamp>135){
-   stamp=t;nav.tick();map.paint();
-   if(dialog.open&&room.others.size)map.paint(true);
-   // The dining hall's entrance is closer to the dormitory centroid than its own.
-   $('near').textContent=dist(pos(),thirdEntrance)<12?'第三餐饮大楼':
-     chosen?.f?.id==='welcome11'&&dist(pos(),chosen.p)<26?'思源门花坛':manager.nearest(pos()).name;
-   let deg=(Math.round(player.yaw*180/Math.PI)%360+360)%360;
-   if(state.mode==='fly'&&!$('pacePanel').hidden)motionLabel();
-   const moving=(speed<0?'R · ':state.mode==='car'?'D · ':'')+(Math.abs(speed)*(state.mode==='bike'?rate():1)*3.6).toFixed(1)+' km/h';
-   $('mobileSpeed').textContent=moving;
-   $('status').textContent=state.mode==='fly'?Math.round(player.z)+' m ↑':state.mode==='bike'||state.mode==='car'?moving:['北','东北','东','东南','南','西南','西','西北'][Math.round(deg/45)%8]+' · '+deg+'°'
+  if(t-stamp>135&&(!state.pulse||room.others.size)){
+   stamp=t;
+   if(!state.pulse)nav.tick();
+   map.paint();
+   if(dialog.open&&(room.others.size||map.badges?.length))map.paint(true);
+   if(!state.pulse){
+    // The dining hall's entrance is closer to the dormitory centroid than its own.
+    $('near').textContent=dist(pos(),thirdEntrance)<12?'第三餐饮大楼':
+      chosen?.f?.id==='welcome11'&&dist(pos(),chosen.p)<26?'思源门花坛':manager.nearest(pos()).name;
+    let deg=(Math.round(player.yaw*180/Math.PI)%360+360)%360;
+    if(state.mode==='fly'&&!$('pacePanel').hidden)motionLabel();
+    const moving=(speed<0?'R · ':state.mode==='car'?'D · ':'')+(Math.abs(speed)*(state.mode==='bike'?rate():1)*3.6).toFixed(1)+' km/h';
+    $('mobileSpeed').textContent=moving;
+    $('status').textContent=state.mode==='fly'?Math.round(player.z)+' m ↑':state.mode==='bike'||state.mode==='car'?moving:['北','东北','东','东南','南','西南','西','西北'][Math.round(deg/45)%8]+' · '+deg+'°'
+   }
   }
   renderer.render(state);let stats=renderer.stats;
   if(window.MESH_FILES&&stats.failed.length&&!api.warned){

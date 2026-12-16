@@ -1,6 +1,6 @@
 'use strict';
 // A room can mix WebRTC guests and encrypted WebSocket guests. Only the host owns slots, HP and timers.
-window.createRoom=function({state,stop,meet,ground}){
+window.createRoom=function({state,stop,meet,ground,locate}){
  const $=id=>document.getElementById(id),dialog=$('room'),info=$('roomInfo');
  const colors=['#258ad4','#ed7d38','#209b80','#ab72dc','#d45065','#c5a321'];
  const modes={walk:'步行',bike:'骑行',fly:'飞行',car:'汽车'};
@@ -13,7 +13,13 @@ window.createRoom=function({state,stop,meet,ground}){
  };
  const members=new Map,links=new Map,others=new Map;
  let session,server,resume,code='',me=-1,host=false,timer,lastWorld,toast,rosterKey='',lastHp=100;
- const room=state.room={others,colors,frame,tag,show,use};
+ const room=state.room={others,colors,frame,tag,show,use,bearing};
+ function bearing(p){
+  const dx=p.x-state.player.x,dy=p.y-state.player.y,meters=Math.round(Math.hypot(dx,dy));
+  if(!meters)return '同一位置';
+  const direction=['北','东北','东','东南','南','西南','西','西北'][(Math.round(Math.atan2(dx,dy)*4/Math.PI)+8)%8];
+  return direction+' '+meters+' m'
+ }
  const arena=state.arena;
  const recoveryMs=3000,fallMs=900;
  const reconnectMs=16500,holdMs=21000;
@@ -31,6 +37,7 @@ window.createRoom=function({state,stop,meet,ground}){
   const live=me>=0;
   $('roomStart').hidden=!!session;$('roomLive').hidden=!live;$('connecting').hidden=!session||live;
   document.body.classList.toggle('connected',live);
+  document.body.classList.toggle('withFriends',live&&others.size>0);
   $('roomBtn').classList.toggle('live',live);
   $('roomBtn').querySelector('span').textContent=live?'好友房 · '+members.size+' 人':'好友联机';
   $('onlineCount').hidden=!live;$('onlineCount').textContent=members.size+' 人';
@@ -40,16 +47,33 @@ window.createRoom=function({state,stop,meet,ground}){
   $('leaveRoom').textContent=host?'解散房间':'离开房间';
   const list=[...members.values()].sort((a,b)=>a.id-b.id);
   const key=JSON.stringify([state.pulse,...list.map(p=>[p.id,p.mode,p.play,p.hp,p.safe])]);
-  if(key===rosterKey)return;
-  rosterKey=key;
-  $('roster').replaceChildren(...list.map(p=>{
-   const row=document.createElement('div'),dot=document.createElement('i'),status=document.createElement('b');
-   dot.style.background=colors[p.id];
-   row.append(dot,(p.id?'玩家 '+(p.id+1):'房主')+(me===p.id?'（我）':''),status);
-   status.textContent=state.pulse&&p.play?
-    (p.hp===0?'恢复中':p.safe?'保护中':'射击')+'　♥ '+p.hp:p.play?'射击':modes[p.mode];
-   return row
-  }))
+  if(key!==rosterKey){
+   rosterKey=key;
+   $('roster').replaceChildren(...list.map(p=>{
+    const row=document.createElement('div'),dot=document.createElement('i'),status=document.createElement('b');
+    dot.style.borderColor=colors[p.id];dot.textContent=p.id+1;
+    const name=p.id?'玩家 '+(p.id+1):'房主';
+    row.append(dot,name+(me===p.id?'（我）':''));
+    if(me!==p.id){
+     const canLocate=locate&&!state.pulse;
+     const where=document.createElement(canLocate?'button':'span');
+     where.dataset.friend=p.id;
+     if(canLocate){
+      where.title='在地图上查看'+name;
+      where.onclick=()=>{if(!state.pulse&&others.has(p.id)){dialog.close();locate(p.id)}}
+     }
+     row.append(where)
+    }
+    row.append(status);
+    status.textContent=state.pulse&&p.play?
+     (p.hp===0?'恢复中':p.safe?'保护中':'射击')+'　♥ '+p.hp:p.play?'射击':modes[p.mode];
+    return row
+   }))
+  }
+  if(dialog.open)for(const el of $('roster').querySelectorAll('[data-friend]')){
+   const value=bearing(members.get(+el.dataset.friend));
+   if(el.textContent!==value)el.textContent=value
+  }
  }
  function leave(reason='',remember=false){
   const old=session;
