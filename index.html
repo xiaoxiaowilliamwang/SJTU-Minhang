@@ -7,7 +7,7 @@
 <title>上海交通大学闵行校区 · 3D 漫游模拟器</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23932332'/%3E%3Cpath d='M4 25H28M8 25V12L16 6L24 12V25M13 25V16H19V25' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
 <meta name="description" content="打开浏览器逛上海交大闵行校区，步行、骑车、开车或飞行。独立制作的开源 3D 校园。">
-<link rel="stylesheet" href="style-d3b767bbf913.css">
+<link rel="stylesheet" href="style-6f98ca65af03.css">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute">
@@ -111,7 +111,9 @@
 <aside>
 <div class="row"><h2>闵行校区</h2><button class="close">×</button></div>
 <div class="search"><svg><use href="#i-search"/></svg><input type="search" id="query" placeholder="搜索建筑、校门、湖泊" autocomplete="off"></div>
-<div id="matches"></div><div id="choice"><b id="selected"></b><small id="info"></small><div class="row"><button id="warp">传送至附近</button><button class="primary" id="go">开始导航</button></div></div>
+<div id="matches"></div>
+<div id="friendFocus" hidden><b id="friendName"></b><small id="friendPlace"></small></div>
+<div id="choice"><b id="selected"></b><small id="info"></small><div class="row"><button id="warp">传送至附近</button><button class="primary" id="go">开始导航</button></div></div>
 </aside>
 <main>
 <canvas id="atlas"></canvas>
@@ -192,6 +194,6 @@ window.addEventListener('error',function(event){
 <script src="pulse-53a2b01f491e.js"></script>
 <script src="peerjs-3eb8ec4cee63.js"></script>
 <script src="room-net-3ceeecaa6bbe.js"></script>
-<script src="room-d4167c7f6989.js"></script>
-<script src="app-f7a06435a1c4.js"></script>
+<script src="room-4d025184f96c.js"></script>
+<script src="app-ff5e6c6c0455.js"></script>
 </body></html>
