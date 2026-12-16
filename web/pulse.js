@@ -7,20 +7,31 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
  const capacity=30,reloadSeconds=1.35,reloadBtn=$('pulseReload');
  let ammo=capacity,reloadLeft=0;
  let model,leave,drag,audio=true,held,queued,focus,zoom,kick,flash,swap,cooldown;
- let lastX,lastY,lastYaw,lastPitch;
+ let lastX,lastY,lastYaw,lastPitch,gesture=1;
+ const arena=state.arena,slots=[...layer.querySelectorAll('[data-slot]')];
+ state.slot=1;
+ arena.audio=item=>{if(audio)sound.effect(item)};
  try{audio=localStorage.getItem(soundKey)!=='off'}catch{}
  function syncSound(){
   $('pulseSound').setAttribute('aria-pressed',audio);
   $('pulseSound').title=audio?'关闭射击音效':'开启射击音效'
  }
  function resetInput(){held=queued=focus=false;drag=null}
+ function select(item){
+  if(!state.pulse||state.slot===item)return;
+  resetInput();state.slot=item;swap=.76;gesture=1;kick=flash=zoom=0;
+  for(const b of slots)b.setAttribute('aria-pressed',Number(b.dataset.slot)===item);
+  reloadBtn.hidden=item!==1;$('itemInfo').hidden=item===1;
+  if(item===1&&!ammo)reload()
+ }
+ for(const b of slots)b.onclick=()=>{select(+b.dataset.slot);b.blur()};
  function showAmmo(){
   $('pulseAmmo').textContent=ammo;
   $('reloadLabel').textContent=reloadLeft?'换弹中':'换弹';
   reloadBtn.disabled=ammo===capacity||reloadLeft>0
  }
  function reload(){
-  if(!state.pulse||ammo===capacity||reloadLeft)return;
+  if(!state.pulse||state.slot!==1||ammo===capacity||reloadLeft)return;
   queued=false;reloadLeft=reloadSeconds;showAmmo()
  }
  function open(){
@@ -36,6 +47,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
  }
  function close(){
   if(!state.pulse)return;
+  select(1);
   resetInput();sound.stop();model.clear();state.imprint=null;
   layer.hidden=true;document.body.classList.remove('shooting');leave();leave=null
  }
@@ -43,7 +55,12 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
   if(e.code==='KeyV'){if(!e.repeat)state.pulse?close():open();return true}
   if(!state.pulse)return false;
   if(e.code==='KeyR'){if(!e.repeat)reload();return true}
-  if(['Digit1','Digit2','Digit3','Digit4','KeyM','KeyG','KeyP'].includes(e.code))close();
+  if(/^(Digit|Numpad)[0-9]$/.test(e.code)){
+   const item=+e.code.at(-1);
+   if(!e.repeat&&item>=1&&item<=3)select(item);
+   return true
+  }
+  if(['KeyM','KeyG','KeyP','Minus','Equal','NumpadAdd','NumpadSubtract'].includes(e.code))return true;
   if(e.code==='Escape')resetInput();
   return e.code==='KeyH'
  }
@@ -59,24 +76,34 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
    reloadLeft=Math.max(0,reloadLeft-dt);
    if(!reloadLeft){ammo=capacity;showAmmo()}
   }
-  zoom+=((focus&&!reloadLeft?1:0)-zoom)*(1-Math.exp(-dt*15));
+  const item=state.slot;
+  zoom+=((focus&&!reloadLeft&&item===1?1:0)-zoom)*(1-Math.exp(-dt*15));
   kick*=Math.exp(-dt*15);flash=Math.max(0,flash-dt*16);
   cam.pitch+=kick*.014;
   cam.fov*=1-.32*zoom;
-  if(!state.hp||$('room').open)resetInput();
-  if((held||queued)&&!cooldown&&!reloadLeft){
+  if(!state.hp||document.querySelector('dialog[open]'))resetInput();
+  if(item!==1){
+   gesture=Math.min(1,gesture+dt/.64);
+   if(queued&&arena.use(item,cam.pitch)){gesture=0;swap=0}
+   held=queued=false;
+   const ms=arena.remaining(item);
+   const label=ms?'冷却 · '+(ms/1000).toFixed(1)+' 秒':'就绪 · 点击投掷';
+   if($('itemInfo').textContent!==label)$('itemInfo').textContent=label
+  }else if((held||queued)&&!cooldown&&!reloadLeft){
    queued=false;cooldown=.145;flash=kick=1;swap=0;
    ammo--;
    if(ammo)showAmmo();else reload();
    state.imprint=sound.hit;sound.shot()
   }
   $('reticle').style.transform='translate(-50%,-50%) scale('+(1+kick*.62-.32*zoom)+')';
-  const lower=.72*Math.sin(Math.PI*reloadLeft/reloadSeconds);
-  model.draw({time:t/1000,dt,move,dx,dy,kick,flash,swap:Math.max(swap,lower),zoom,night:state.time==='20:00'})
+  for(const b of slots)b.classList.toggle('cool',arena.remaining(+b.dataset.slot)>0);
+  const lower=item===1?.72*Math.sin(Math.PI*reloadLeft/reloadSeconds):
+   Math.sin(Math.PI*Math.max(0,(gesture-.21)/.79))**2;
+  model.draw({item,gesture,time:t/1000,dt,move,dx,dy,kick,flash,swap:Math.max(swap,lower),zoom,night:state.time==='20:00'})
  }
  function trigger(){
   if(audio)sound.enable(true);
-  held=true;queued=!reloadLeft
+  held=true;queued=state.slot!==1||!reloadLeft
  }
  function aim(x,y,gain){turn(x*gain*(1-.35*zoom),y*gain*(1-.35*zoom))}
  function down(e){

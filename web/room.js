@@ -9,7 +9,8 @@ window.createRoom=function({state,stop,meet}){
  const parse=s=>s.trim().split('#room=').pop().toUpperCase().replace(/[ -]/g,'');
  const members=new Map,links=new Map,others=new Map;
  let peer,server,code='',me=-1,host=false,timer,deadline,lastWorld,toast,rosterKey='',lastHp=100;
- const room=state.room={others,colors,frame,tag,show};
+ const room=state.room={others,colors,frame,tag,show,use};
+ const arena=state.arena;
  state.hp=100;
  function show(){
   stop();
@@ -24,10 +25,9 @@ window.createRoom=function({state,stop,meet}){
   const live=me>=0;
   $('roomStart').hidden=!!peer;$('roomLive').hidden=!live;$('connecting').hidden=!peer||live;
   document.body.classList.toggle('connected',live);
-  for(const id of ['roomBtn','roomQuick']){
-   $(id).classList.toggle('live',live);
-   $(id).querySelector('span').textContent=live?members.size+' 人':'联机'
-  }
+  $('roomBtn').classList.toggle('live',live);
+  $('roomBtn').querySelector('span').textContent=live?'好友房 · '+members.size+' 人':'好友联机';
+  $('onlineCount').hidden=!live;$('onlineCount').textContent=members.size+' 人';
   if(!live)return;
   $('liveCode').textContent=code;
   $('leaveRoom').textContent=host?'解散房间':'离开房间';
@@ -47,7 +47,7 @@ window.createRoom=function({state,stop,meet}){
  function leave(reason=''){
   const old=peer;peer=server=null;
   clearTimeout(deadline);clearInterval(timer);
-  links.clear();members.clear();others.clear();
+  links.clear();members.clear();others.clear();arena.reset();
   host=false;me=-1;rosterKey='';state.hp=lastHp=100;
   old?.destroy();
   info.textContent=reason;updateUI();
@@ -55,14 +55,14 @@ window.createRoom=function({state,stop,meet}){
  }
  function pose(){
   const {x,y,z,yaw}=state.player;
-  return {x,y,z,yaw,mode:state.mode,play:!!state.pulse}
+  return {x,y,z,yaw,mode:state.mode,play:!!state.pulse,slot:state.slot||1}
  }
  function valid(p){
   return p&&[p.x,p.y,p.z,p.yaw].every(n=>Number.isFinite(n)&&Math.abs(n)<1e6)&&
    Object.hasOwn(modes,p.mode)&&typeof p.play==='boolean'&&(!p.play||p.mode==='walk')
  }
  function add(id,p){
-  members.set(id,{id,...p,hp:100,safe:false,until:0,last:-Infinity})
+  members.set(id,{id,...p,hp:100,safe:false,until:0,last:-Infinity,ready:[0,0,0,0]})
  }
  function send(link,data){
   if(link?.open&&link.dataChannel?.readyState==='open'&&link.dataChannel.bufferedAmount<65536)link.send(data)
@@ -71,15 +71,31 @@ window.createRoom=function({state,stop,meet}){
   const a=members.get(from),b=members.get(id),now=performance.now();
   if(!a?.play||!b?.play||!a.hp||!b.hp||a===b||b.safe||now-a.last<110)return;
   if(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)>65)return;
-  a.last=now;b.hp=Math.max(0,b.hp-25);
-  if(!b.hp)b.until=now+3000;
-  if(from===me)notice(b.hp?'命中  ·  −25':'对方正在恢复');
-  else send(links.get(from),{hit:b.hp});
+  if(a.slot!==1)return;
+  a.last=now;impact(a,b,25);
   broadcast()
+ }
+ function impact(a,b,points){
+  b.hp=Math.max(0,b.hp-points);
+  if(!b.hp)b.until=performance.now()+3000;
+  if(a.id===me)notice(b.hp?'命中  ·  −'+points:'对方正在恢复');
+  else send(links.get(a.id),{hit:b.hp,points})
+ }
+ function launch(id,item,tilt){
+  const p=members.get(id),now=performance.now();
+  if(!p?.play||!p.hp||![2,3].includes(item)||p.slot!==item||!Number.isFinite(tilt)||p.ready[item]>now)return;
+  p.ready[item]=now+arena.delays[item]-150;
+  arena.launch(p,item,tilt);broadcast()
+ }
+ function use(item,tilt){
+  if(me<0){arena.launch({...pose(),hp:state.hp,id:-1},item,tilt);return}
+  if(host){Object.assign(members.get(me),pose());launch(me,item,tilt)}
+  else {send(server,pose());send(server,{item,tilt})}
  }
  function tag(id){
   if(me<0||!state.pulse||!state.hp)return;
-  if(host)damage(me,id);else send(server,{target:id})
+  if(host){Object.assign(members.get(me),pose());damage(me,id)}
+  else {send(server,pose());send(server,{target:id})}
  }
  function sync(){
   const self=members.get(me);
@@ -94,7 +110,7 @@ window.createRoom=function({state,stop,meet}){
    if(id===me)continue;
    if(!others.has(id))others.set(id,{...p,step:0,stride:0});
    const r=others.get(id);
-   r.goal=p;r.hp=p.hp;r.safe=p.safe;r.play=p.play;r.mode=p.mode
+   r.goal=p;r.hp=p.hp;r.safe=p.safe;r.play=p.play;r.mode=p.mode;r.slot=p.slot
   }
   for(const id of others.keys())if(!members.has(id))others.delete(id);
   updateUI()
@@ -102,14 +118,16 @@ window.createRoom=function({state,stop,meet}){
  function broadcast(){
   if(!host||me<0)return;
   Object.assign(members.get(me),pose());
+  arena.resolve(members,impact);
   const now=performance.now(),players=[];
   for(const p of members.values()){
    if(!p.hp&&now>=p.until){p.hp=100;p.safe=true;p.until=now+1800}
    if(p.safe&&now>=p.until)p.safe=false;
-   const {last,until,...publicPose}=p;
+   const {last,until,ready,...publicPose}=p;
    players.push(publicPose)
   }
-  for(const [id,c] of links)if(members.has(id))send(c,{you:id,players});
+  const effects=arena.snapshot();
+  for(const [id,c] of links)if(members.has(id))send(c,{you:id,players,effects});
   sync()
  }
  function accept(c){
@@ -131,16 +149,17 @@ window.createRoom=function({state,stop,meet}){
   c.on('data',m=>{
    if(links.get(id)!==c)return;
    if(Number.isInteger(m?.target)){damage(id,m.target);return}
+   if(m?.item){launch(id,m.item,m.tilt);return}
    if(!valid(m))return;
    lastSeen=performance.now();
-   const {x,y,z,yaw,mode,play}=m,p={x,y,z,yaw,mode,play};
+   const {x,y,z,yaw,mode,play}=m,p={x,y,z,yaw,mode,play,slot:[2,3].includes(m.slot)?m.slot:1};
    if(!members.has(id)){add(id,p);notice('玩家 '+(id+1)+' 加入了房间');broadcast()}
    else Object.assign(members.get(id),p)
   })
  }
  function receive(m){
   if(m?.full){leave('房间已满，最多 6 人。');return}
-  if(Number.isInteger(m?.hit)){notice(m.hit?'命中  ·  −25':'对方正在恢复');return}
+  if(Number.isInteger(m?.hit)){notice(m.hit?'命中  ·  −'+(m.points===50?50:25):'对方正在恢复');return}
   if(!Array.isArray(m?.players)||m.players.length>6||!m.players.every(p=>valid(p)&&
     Number.isInteger(p.id)&&p.id>=0&&p.id<6&&Number.isInteger(p.hp)&&p.hp>=0&&p.hp<=100))return;
   const next=new Map(m.players.map(p=>[p.id,p]));
@@ -151,6 +170,7 @@ window.createRoom=function({state,stop,meet}){
    meet(next.get(0),me);send(server,pose());dialog.close();notice('已加入房间')
   }
   members.clear();for(const [id,p] of next)members.set(id,p);
+  arena.receive(m.effects);
   sync()
  }
  function start(create){
@@ -217,7 +237,7 @@ window.createRoom=function({state,stop,meet}){
   $('hpNote').textContent=!hp?'恢复中':safe?'保护中':'';
   $('vitals').style.setProperty('--life',hp<=25?'#ff7266':hp<=50?'#ffc15a':'#64e5ad')
  }
- $('roomBtn').onclick=$('roomQuick').onclick=show;
+ $('roomBtn').onclick=show;
  $('roomClose').onclick=$('playRoom').onclick=()=>dialog.close();
  $('hostRoom').onclick=()=>start(true);
  $('enterRoom').onsubmit=e=>{e.preventDefault();start(false)};

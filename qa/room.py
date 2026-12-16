@@ -35,6 +35,7 @@ def test(a, other):
         Object.assign(campus.state.player,{x:-400,y:-420,z:0,yaw:0});
         campus.turn(0,campus.state.camera.pitch+.08);
     }""")
+    a.locator('#menuBtn').click()
     a.locator('#roomBtn').click()
     a.locator('#hostRoom').click()
     expect(a.locator('#liveCode')).to_be_visible(timeout=25000)
@@ -127,6 +128,29 @@ def test(a, other):
     b.wait_for_timeout(360)
     assert b.evaluate('campus.state.hp')==100
     print('Wall occlusion OK',flush=True)
+    # Test the two alternate slots on separate clients.
+    for i,p in enumerate([a,b]):
+        p.evaluate("""i => {
+            const {player,camera}=campus.state;
+            Object.assign(player,{x:-400,y:-420+8*i,z:0,yaw:i*Math.PI});
+            campus.turn(0,camera.pitch);
+        }""",i)
+    a.wait_for_function("campus.state.room.others.get(1)?.x < -399.9 && renderer.stats.healthBars===1")
+    b.wait_for_function("campus.state.room.others.get(0)?.x < -399.9 && renderer.stats.healthBars===1")
+    a.keyboard.press('3')
+    a.mouse.click(540,330)
+    for p in (a,b):
+        p.wait_for_function("campus.state.arena.effects.some(e=>e.item===3&&e.t>1.25) && !renderer.stats.healthBars",timeout=6000)
+    assert a.evaluate('campus.state.hp')==75 and b.evaluate('campus.state.hp')==100
+    b.keyboard.press('2')
+    b.mouse.click(540,330)
+    a.wait_for_function("campus.state.hp===25",timeout=6000)
+    b.wait_for_function("campus.state.room.others.get(0).hp===25",timeout=6000)
+    b.mouse.click(540,330)
+    b.wait_for_timeout(950)
+    assert a.evaluate('campus.state.hp')==25
+    a.wait_for_function("renderer.stats.healthBars===1 && !campus.state.arena.effects.length",timeout=11000)
+    print('Both equipment slots, smoke, cooldown and synced health OK',flush=True)
     for p in [a,b]:
         assert p.evaluate("document.getElementById('scene').getContext('webgl2').getError()===0")
     a.keyboard.press('l')

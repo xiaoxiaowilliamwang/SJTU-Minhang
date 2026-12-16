@@ -938,13 +938,14 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
  g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);
  let key='',lightMatrix,center=[0,0],lastPath='',route,scale=1,timing=[],requested=0;
  const stats={failed,marks:0};
- let impacts,bar,footprint;
+ let impacts,bar,footprint,arenaFX;
  const visitors=new Map;
  // The same topology is shared by the three gait poses. Only the XYZ
  // channels vary, so no per-frame mesh allocation is needed while walking.
  function visitorMesh(r,riding,gait,color){
-  const key=[r.id,riding,r.play].join();
-  const pose=step=>window.makeVisitor(Mesh,color,step,riding,r.play,r.id);
+  const item=r.play&&[2,3].includes(r.slot)?r.slot:1;
+  const key=[r.id,riding,r.play,item].join();
+  const pose=step=>window.makeVisitor(Mesh,color,step,riding,r.play,r.id,item);
   if(!visitors.has(key))visitors.set(key,upload(pose(0),false,true));
   const model=visitors.get(key);
   if(gait&&!model.steps){
@@ -1279,10 +1280,14 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    g.depthMask(true);g.disable(g.BLEND)
   }
   stats.healthBars=0;
+  if(state.pulse&&state.arena?.effects.length){
+   arenaFX??=window.createArenaFX(g,base,program);
+   arenaFX(uniforms,state.arena.effects,eye,front)
+  }
   if(state.pulse&&friends.length){
    bar??=healthBar();uniforms(bar,false);g.bindVertexArray(null);
    for(const r of friends){
-    if(!r.play)continue;
+    if(!r.play||state.arena.obscures(state.camera,r))continue;
     const d=hypot(r.x-x,r.y-y,r.z-z);
     if(d>55)continue;
     stats.healthBars++;

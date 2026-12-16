@@ -15,7 +15,6 @@ small{display:block;color:#5f7072;font-weight:450}
 .modes{position:absolute;left:50%;transform:translateX(-50%)}
 .modes button{padding-inline:16px}
 button[aria-pressed=true],button.primary{background:#213f42;color:white}
-.utilities button{padding-inline:10px}#helpBtn{font-size:17px;width:35px;border-left:1px solid #ccd5cf;border-radius:0 9px 9px 0}
 #musicBtn[aria-pressed=false] .waves,#musicBtn[aria-pressed=true] .muted{display:none}
 #settings{position:absolute;z-index:4;display:block;top:60px;right:0;padding:17px;background:#fffef9}
 h2,h3{margin:0}h2{font-size:20px}h3{font-size:14px}
@@ -204,22 +203,14 @@ main .credit{bottom:8px;left:10px;color:#384f4c;text-shadow:0 1px 2px white}
 }
 
 /* Optional first-person view. */
-#pulseBtn{position:absolute;left:147px;top:0;height:50px;padding:0 13px;gap:8px}
-#pulseBtn svg{color:#a33932}
-@media(max-width:1010px){#pulseBtn{left:auto;right:0;top:62px;height:42px}}
-@media(max-width:670px){#pulseBtn{top:110px;height:38px;padding-inline:10px}}
-@media(max-height:500px) and (max-width:670px){#pulseBtn{left:0;right:auto;top:58px}}
 body.shooting #scene{cursor:crosshair}
 #pulse:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,#101b2826 100%)}
 body.shooting #hud{z-index:2}
 body.shooting #hud>*:not(.mobile):not(.credit),body.shooting .mobile>*:not(#move){display:none}
 #pulse{position:fixed;inset:0;pointer-events:none}
-#pulse .panel{position:absolute;left:max(16px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));background:#142125ba;border-color:#ffffff42;color:white;padding:2px;pointer-events:auto}
-#pulse kbd{border-color:#ffffff6b}
 #pulseReload:disabled{color:inherit;cursor:default}
 #pulseAmmo{font:700 18px/1 system-ui;font-variant-numeric:tabular-nums;min-width:2ch;text-align:right}
 #reloadLabel{min-width:3em}
-#pulseSound[aria-pressed=true]{background:transparent}
 #pulseSound[aria-pressed=true] .off,#pulseSound[aria-pressed=false] .on{display:none}
 #reticle{--aim:#b6ffe2;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:3px;height:3px;background:var(--aim);border-radius:50%;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000)}
 #reticle:before,#reticle:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:linear-gradient(90deg,var(--aim) 26%,transparent 26% 74%,var(--aim) 74%);width:22px;height:1.5px}
@@ -251,38 +242,70 @@ body.shooting #hud>*:not(.mobile):not(.credit),body.shooting .mobile>*:not(#move
 #roster b{margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums}
 #leaveRoom{color:#963f36}
 #connecting{margin-top:15px}
-#roomQuick,#vitals,#roomNotice{position:fixed;z-index:4;color:#fff;background:#132427d9;border:1px solid #ffffff38;box-shadow:0 3px 12px #102d3426;border-radius:13px;backdrop-filter:blur(14px)}
-#roomQuick{right:max(16px,env(safe-area-inset-right));top:max(16px,env(safe-area-inset-top));height:46px;pointer-events:auto}
-#roomBtn.live,#roomQuick.live{background:#156756;color:white}
+#vitals,#roomNotice{position:fixed;z-index:4;color:#fff;background:#132427d9;border:1px solid #ffffff38;box-shadow:0 3px 12px #102d3426;border-radius:13px;backdrop-filter:blur(14px)}
 #vitals,#roomNotice{pointer-events:none;left:50%;transform:translateX(-50%);white-space:nowrap}
 #vitals{display:flex;align-items:center;gap:8px;padding:6px 13px;bottom:max(20px,env(safe-area-inset-bottom));font-size:17px;font-variant-numeric:tabular-nums;--life:#64e5ad}
 #vitals span{color:var(--life)}
-body.shooting :is(#vitals,#roomQuick,#pulse .panel){border-radius:6px;border:1px solid #d7eee938;background:#0e1b21cf}
 body.shooting #vitals{border-left:3px solid var(--life);font-size:20px;letter-spacing:.02em}
 body.shooting #vitals i{border-radius:1px;mask-image:repeating-linear-gradient(90deg,#000 0 calc(25% - 2px),transparent calc(25% - 2px) 25%)}
-body.shooting #roomQuick.live{background:#174c45dc}
 #vitals i{width:clamp(75px,12vw,160px);background:#ffffff35;overflow:hidden;border-radius:6px}
 #hpFill{display:block;height:7px;background:var(--life);transition:width .15s}
 #hpNote{font-size:12px}
 #hpNote:empty{display:none}
 #roomNotice{bottom:24%;padding:8px 16px;font-weight:600}
 @media(min-width:1011px){body.connected #hint{bottom:65px}}
-@media(max-width:1120px){#roomBtn span{display:none}}
 @media(max-width:670px){
- #roomQuick span{display:none}
- #roomQuick{width:42px;right:10px}
  body.shooting #vitals{font-size:14px;bottom:max(9px,env(safe-area-inset-bottom));padding:4px 9px;gap:5px}
  #vitals:has(#hpNote:not(:empty)) i{display:none}
  #room{padding:16px}
 }
-@media(max-width:970px){
- #roomBtn{position:absolute;right:120px;top:62px;height:42px;padding:0 11px;border-radius:13px;box-shadow:0 4px 14px #0b212721}
- #roomBtn:not(.live){background:#fffef9f5}
- #roomBtn span{display:inline}
-}
+
+/* One menu for both modes. Movement and loadout never share controls. */
+#menuBtn{position:fixed;z-index:5;top:max(16px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));gap:10px;height:45px;padding:0 15px}
+#menuBtn small{border-left:1px solid #89999888;padding-left:8px;color:inherit}
+#hub{padding:19px;width:min(388px,94vw);overflow:auto}
+#hub h2{font-size:18px;margin:0}
+#hub .close{font-size:24px;padding:0 7px;height:30px}
+#hub .choice,#hub .choices,#hub .modes{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:12px}
+#hub .choice button,#hub .choices button,#hub .modes button:not([aria-pressed=true]){background:#e8eeea}
+#hub button:is(#pulseBtn,#pulseExit),#hub button[aria-pressed=true],#hub #roomBtn.live{color:#fff;background:#1e4747}
+#hub button:is(#pulseBtn,#pulseExit){background:#923c34}
+#hub kbd{margin-left:3px;border-color:currentColor}
+#hub .modes{position:static;transform:none;grid-template-columns:repeat(4,1fr);padding-block:12px 0;border-top:1px solid #dbe2dd}
+#hub .modes [data-mode]{font-size:13px;gap:4px;height:48px;padding:0}
+#hub #speedBtn{position:static;grid-column:1/-1;box-shadow:none;margin:0;font-size:14px;height:36px;border:0}
+#hub #speedBtn:before{display:inline;content:"移动速度";width:auto;height:auto;position:static;background:none}
+#hub #pacePanel,#hub #settings{position:static;grid-column:1/-1;width:auto;max-height:none;overflow:visible;box-shadow:none;padding:8px 0}
+#hub #settings{margin-top:10px}
+#hub #tourBtn,#hub .choices button,#hub .choice button{height:43px;padding:0 7px;font-size:14px}
+#hub #tourBtn svg{display:block;color:inherit}
+#hub #full{grid-column:1/-1}
+#hub button:hover{filter:brightness(.94)}
+#hub #combatTips{margin-top:14px;color:#496261;font-size:13px;line-height:1.75}
+#hub #pulseExit,#hub #combatTips,#hub #pulseSound,.shooting #hub :is(#travelMenu,#pulseBtn,#overview){display:none}
+.shooting #hub :is(#pulseExit,#pulseSound){display:flex}
+.shooting #hub #combatTips{display:block}
+#tools{padding:8px 14px;pointer-events:none}
+.shooting #menuBtn,#belt{background:#112028dc;color:#f5f8f6;border:1px solid #ffffff40;border-radius:9px;box-shadow:0 3px 15px #13232426;backdrop-filter:blur(12px)}
+#belt{position:absolute;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));pointer-events:auto;padding:4px}
+.slots{display:flex;gap:3px}
+#belt .slots button{height:34px;border-radius:5px;font-size:13px;padding:0 9px;gap:6px}
+#belt .slots b{font:700 12px system-ui;color:#a5bfbe}
+#belt .slots button[aria-pressed=true]{background:#e1f5e9;color:#162b2a}
+#belt .slots button[aria-pressed=true] b{color:#347463}
+#belt #itemInfo,#belt #pulseReload{height:29px;display:flex;width:100%;align-items:center;justify-content:center;gap:8px;font-size:12px}
+#belt kbd{margin:0;border-color:#91aaa4}
+#belt #pulseAmmo{font-size:16px}
+#belt #reloadLabel{min-width:auto}
+#belt .slots button.cool:not([aria-pressed=true]){opacity:.6}
 @media(max-width:670px){
- #roomBtn{top:110px;right:86px;height:38px}
- .connected #mobileSpeed{bottom:44px}
+ #menuBtn{top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));height:40px;padding:0 12px;font-size:13px;gap:6px}
+ .shooting #menuBtn small{display:none}
+ #belt{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
+ #belt .slots b{display:none}
+ #belt .slots button{padding:0 7px;font-size:12px}
+ #hub .modes [data-mode]{flex-direction:column;gap:1px}
+ #hub{padding:15px}
+ #hub #pacePanel .paceTrack button{width:27px}
 }
-@media(max-height:500px) and (max-width:670px){#roomBtn{left:0;right:auto;top:104px}}
-@media(max-width:365px){.utilities button{padding-inline:5px}#roomQuick{top:68px}}
+@media(max-width:340px){.shooting #menuBtn b{display:none}}

@@ -39,9 +39,12 @@ def desktop(p):
     assert p.evaluate(position) == start
     assert el('#blaster').evaluate("c => !!c.getContext('webgl2')")
     sound = el('#pulseSound')
+    el('#menuBtn').click()
+    expect(el('#travelMenu')).to_be_hidden()
     was_on = sound.get_attribute('aria-pressed') == 'true'
     sound.click()
     expect(sound).to_have_attribute('aria-pressed', 'false' if was_on else 'true')
+    key('Escape')
 
     # The walkthrough opens facing a blank surface. Keep the cursor centred.
     count = p.evaluate('renderer.stats.marks')
@@ -77,16 +80,26 @@ def desktop(p):
     assert p.evaluate("""['scene','blaster'].every(id=>
         document.getElementById(id).getContext('webgl2').getError()===0)""")
 
+    for code, slot in [('2',2),('3',3),('4',3),('g',3),('m',3),('p',3),('1',1)]:
+        key(code)
+        assert p.evaluate('campus.state.slot')==slot
+        assert p.evaluate("campus.state.mode==='walk' && campus.state.pulse")
+        assert not p.locator('dialog[open]').count()
+    for item in [2,3]:
+        key(str(item))
+        p.mouse.click(512,310)
+        p.wait_for_function('i=>campus.state.arena.effects.some(e=>e.item===i && e.t>.8)',arg=item,timeout=5000)
+        expect(el('#itemInfo')).to_contain_text('冷却')
+        p.mouse.click(512,310)
+        assert p.evaluate('i=>campus.state.arena.effects.filter(e=>e.item===i).length',item)==1
+    assert p.evaluate("document.getElementById('scene').getContext('webgl2').getError()===0")
+    key('v')
     for number, mode in enumerate(['walk', 'bike', 'fly', 'car'], 1):
-        expect(el('#pulse')).to_be_visible()
         key(str(number))
         expect(el('#pulse')).to_be_hidden()
         p.wait_for_function('mode => campus.state.mode === mode', arg=mode)
         key('r')
         assert p.evaluate('campus.state.mode') == mode
-        if mode != 'car':
-            key('1')
-            key('v')
 
 
 def mobile(p):
@@ -96,8 +109,13 @@ def mobile(p):
     p.locator('#pulseReload').tap()
     expect(p.locator('#reloadLabel')).to_have_text('换弹中')
     expect(p.locator('#pulseAmmo')).to_have_text('30', timeout=10000)
+    p.locator('[data-slot="3"]').tap()
+    p.locator('#pulseFire').tap()
+    expect(p.locator('#itemInfo')).to_contain_text('冷却')
+    p.locator('#menuBtn').tap()
     p.locator('#pulseExit').tap()
     expect(p.locator('#pulse')).to_be_hidden()
+    p.locator('#menuBtn').tap()
     p.locator('#pulseBtn').tap()
     expect(p.locator('#pulse')).to_be_visible()
 

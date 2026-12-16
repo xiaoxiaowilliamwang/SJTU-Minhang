@@ -90,5 +90,21 @@ window.createPulseSound = function () {
     source.start(ctx.currentTime+delay);
   }
 
-  return {enable, stop, shot(){play(pop,0)}, hit(){play(stone,.038)}};
+  const fx={};
+  function effect(item){
+    if(!enabled)return;
+    if(!fx[item]){
+      const rate=ctx.sampleRate,b=fx[item]=ctx.createBuffer(1,rate,rate);
+      const a=b.getChannelData(0);
+      let v=0;
+      for(let i=0;i<a.length;i++){
+        const t=i/rate;
+        v+=.078*(Math.random()*2-1-v);
+        a[i]=item===2?(.8*v+.15*Math.sin(320*t+9*(1-Math.exp(-60*t))))*Math.exp(-5*t):
+          .088*(Math.random()-.5+v)*Math.sin(t*Math.PI)*Math.exp(-1.5*t)
+      }
+    }
+    play(fx[item],0)
+  }
+  return {enable,stop,effect,shot(){play(pop,0)},hit(){play(stone,.038)}};
 };

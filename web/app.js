@@ -354,6 +354,7 @@ const rate=()=>rates[state.mode],carLimit=()=>validRate('car',rates.car)/3.6;
 const flyRate=()=>clamp(player.z*.9,12,290);
 const cruise=mode=>mode==='car'?carLimit():(mode==='bike'?4.5:1.5)*rates[mode];
 function motionLabel(){
+ $('modeLabel').textContent=state.pulse?'对战':'游览 · '+modes[state.mode];
  const k=state.mode,n=rate(),car=k==='car',label=car?n+' km/h':n+'×';
  const slider=$('pace'),min=car?1:.25,max=car?CAR_LIMIT:3;
  $('paceLabel').textContent=label;$('paceValue').textContent=label;
@@ -602,7 +603,7 @@ class RoutePreview{
   $('follow').textContent='自动跟随';$('follow').setAttribute('aria-pressed','false');
   nav.last=pos()
  }
- toggle(){
+ toggle(){if(state.pulse)return;
   if(this.active){this.cancel();return}
   if(!nav.target||$('follow').hidden||state.mode==='fly')return;
   stop();nav.calc();
@@ -683,6 +684,7 @@ $('follow').onclick=()=>preview.toggle();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)preview.cancel()});
 function stop(){preview.cancel();keys.clear();joy=[0,0];look=[0,0];resetDrive();pacePanel(false);document.exitPointerLock?.()}
 function change(mode,at=pos()){
+ if(state.pulse&&mode!=='walk')return;
  stop();
  if(mode==='car'&&!placeCar(at)){hint('附近没有能放下汽车的空地');return}
  state.mode=mode;state.lens=0;state.detailLens=false;
@@ -696,7 +698,7 @@ function change(mode,at=pos()){
 let timer;
 function hint(msg){$('hint').textContent=msg;$('hint').style.opacity=1;clearTimeout(timer);timer=setTimeout(()=>$('hint').style.opacity=0,5800)}
 const thirdEntrance=thirdXY(49.3,35.2);
-function teleport(o){
+function teleport(o){if(state.pulse)return;
  nav.stop();
  if(state.mode==='car'){change('car',o.f.roadPoint||o.target);return}
  const closeUp=['w279490034','east13-stage','east13-island','w154260410','south13-gym','w157184431'].includes(o.f.id)
@@ -733,11 +735,11 @@ function teleport(o){
  [player.x,player.y,player.z]=collision.land(...b);player.yaw=atan2(o.p[0]-player.x,o.p[1]-player.y);
  change(state.mode==='bike'?'bike':'walk');if(state.mode==='walk')pitch=.095
 }
-function home(){
+function home(){if(state.pulse)return;
  nav.stop();change('walk');[player.x,player.y,player.z]=collision.land(-448,-371);
  player.yaw=.081;pitch=.048;state.lens=.48;chosen=places.find(o=>o.f.id==='w160630448')||places[0]
 }
-function overview(){change('fly');[player.x,player.y]=center;player.z=Math.min(3000,Math.max(ymax-ymin,(xmax-xmin)*innerHeight/innerWidth)*.91);player.yaw=0;pitch=-1.563}
+function overview(){if(state.pulse)return;change('fly');[player.x,player.y]=center;player.z=Math.min(3000,Math.max(ymax-ymin,(xmax-xmin)*innerHeight/innerWidth)*.91);player.yaw=0;pitch=-1.563}
 class VehicleController{
  update(dt,u,w,brake,run){
   if(!brake)speed=clamp(speed+u*dt*(u<0&&speed>0?5:3.2),-1.6,run?11:limits.bike);
@@ -935,7 +937,7 @@ function list(){
  }
  select(q?arr[0]:chosen)
 }
-function openMap(){
+function openMap(){if(state.pulse)return;
  stop();$('settings').hidden=true;dialog.showModal();query.value='';map.fit();list();$('fit').focus()
 }
 query.oninput=list;query.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('matches').querySelector('button')?.click()};
@@ -964,7 +966,7 @@ $('warp').onclick=()=>{
 $('go').onclick=()=>{dialog.close();if(state.mode==='fly')change('walk');nav.start(chosen)};
 $('cancel').onclick=()=>nav.stop();
 const landmark=id=>places.find(o=>o.f.id===id);
-function openTour(){
+function openTour(){if(state.pulse)return;
  stop();$('settings').hidden=true;$('tour').showModal();
  if(matchMedia('(pointer:fine)').matches)$('viewQuery').focus()
 }
@@ -1098,15 +1100,31 @@ musicBtn.onclick=e=>{
  if(e.detail)musicBtn.blur(); // Keep Space available for jumping after a pointer click.
  toggleMusic()
 };
+const hub=$('hub');
+function menu(){
+ stop();drag=null;$('settings').hidden=true;hub.showModal()
+}
+$('menuBtn').onclick=menu;
+hub.addEventListener('click',e=>{
+ if(e.target.closest('[data-mode],#pulseBtn,#pulseExit,#roomBtn,#tourBtn,#searchBtn,#overview,#full,#helpBtn'))hub.close()
+},true);
+hub.addEventListener('click',e=>{
+ if(e.target===hub){
+  const b=hub.getBoundingClientRect();
+  if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)hub.close()
+ }
+});
+hub.onclose=()=>{$('settings').hidden=true;pacePanel(false)};
+const arena=window.createArena(state,collision);
 const pulse=window.createPulseGame({
  canvas:v,player,state,turn,stop,
  enter(){
-  const hidden=$('hud').hidden;
+  const hidden=$('hud').hidden;nav.stop();$('menuBtn').hidden=false;
   if(state.mode!=='walk')change('walk');else stop();
   drag=null;$('settings').hidden=true;$('hud').hidden=false;
-  state.pulse=true;state.lens=0;state.detailLens=false;
+  state.pulse=true;state.lens=0;state.detailLens=false;motionLabel();
   return ()=>{
-   stop();state.pulse=false;$('hud').hidden=hidden;
+   stop();state.pulse=false;$('hud').hidden=$('menuBtn').hidden=hidden;
    motionLabel();if(nav.target)nav.calc()
   }
  }
@@ -1129,8 +1147,14 @@ document.addEventListener('pointerdown',e=>{
 window.addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;
  if($('room').open)return;
+ if(hub.open){
+  if(e.code==='KeyB'){e.preventDefault();if(!e.repeat)toggleMusic()}
+  if(e.code==='KeyV'){e.preventDefault();if(!e.repeat){hub.close();pulse.key(e)}}
+  return
+ }
  if($('tour').open){if(e.code==='KeyG'&&e.target!==$('viewQuery')&&!e.repeat){e.preventDefault();$('tour').close()}return}
  if(dialog.open||$('help').open){if(e.code==='KeyM'&&dialog.open&&e.target!==query&&!e.repeat){e.preventDefault();dialog.close()}return}
+ if(e.code==='Tab'){e.preventDefault();if(!e.repeat)menu();return}
  if(e.target.tagName==='SELECT'&&e.code!=='KeyM')return;
  if(e.code==='KeyL'){e.preventDefault();if(!e.repeat)state.room?.show();return}
  if(e.target===$('pace')&&/^Arrow|^Home|^End|^Page/.test(e.code))return;
@@ -1142,7 +1166,7 @@ window.addEventListener('keydown',e=>{
   e.preventDefault();nudge(['Minus','NumpadSubtract'].includes(e.code)||e.key==='-'?-1:1);return
  }
  if(/^(Key[WASD]|Arrow|Space|Escape)/.test(e.code))preview.cancel();
- let a={KeyP:()=>preview.toggle(),KeyG:openTour,Digit1:()=>change('walk'),Digit2:()=>change('bike'),Digit3:()=>change('fly'),Digit4:()=>change('car'),KeyM:openMap,KeyH:()=>$('hud').hidden=!$('hud').hidden,KeyF:()=>$('full').click(),Space:jump,Escape:()=>{$('settings').hidden=true;pacePanel(false)}};
+ let a={KeyP:()=>preview.toggle(),KeyG:openTour,Digit1:()=>change('walk'),Digit2:()=>change('bike'),Digit3:()=>change('fly'),Digit4:()=>change('car'),KeyM:openMap,KeyH:()=>{$('hud').hidden=$('menuBtn').hidden=!$('hud').hidden},KeyF:()=>$('full').click(),Space:jump,Escape:()=>{$('settings').hidden=true;pacePanel(false)}};
  if(e.code in a){e.preventDefault();if(!e.repeat)a[e.code]()}
  if(/^(Key[WASDQE]|Arrow|Shift|Space)/.test(e.code)){e.preventDefault();keys.add(e.code)}
 });
@@ -1204,7 +1228,7 @@ let prev=0,stamp=-1e6,start=0,count=0,last=0;
 function frame(t){
  try{
   let dt=prev?Math.min(.115,(t-prev)*.001):.016;prev=t;
-  room.frame(dt);
+  room.frame(dt);arena.frame();
   if(state.hp&&!document.querySelector('dialog[open]')){if(preview.active)preview.update(t);else control.update(dt)}
   state.camera=cam.view();state.dt=dt;state.elapsed=t/1000;
   if(state.pulse)pulse.frame(state.camera,dt,t);
