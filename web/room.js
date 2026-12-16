@@ -1,17 +1,22 @@
 'use strict';
-// A star of WebRTC data channels. Only the host owns slots, HP and timers.
+// A room can mix WebRTC guests and encrypted WebSocket guests. Only the host owns slots, HP and timers.
 window.createRoom=function({state,stop,meet,ground}){
  const $=id=>document.getElementById(id),dialog=$('room'),info=$('roomInfo');
  const colors=['#258ad4','#ed7d38','#209b80','#ab72dc','#d45065','#c5a321'];
  const modes={walk:'步行',bike:'骑行',fly:'飞行',car:'汽车'};
- const prefix='sjtu-walk-v1-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+ const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
  const makeCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>alphabet[b%32]).join('');
- const parse=s=>s.trim().split('#room=').pop().toUpperCase().replace(/[ -]/g,'');
+ const parse=s=>{
+  const input=s.normalize('NFKC').trim();
+  const value=input.split(/[#?&]room=/i).pop().split(/[?&#]/)[0];
+  return value.toUpperCase().replace(/[\s\u200b-\u200d\uFEFF-]/g,'')
+ };
  const members=new Map,links=new Map,others=new Map;
- let peer,server,code='',me=-1,host=false,timer,deadline,lastWorld,toast,rosterKey='',lastHp=100;
+ let session,server,resume,code='',me=-1,host=false,timer,lastWorld,toast,rosterKey='',lastHp=100;
  const room=state.room={others,colors,frame,tag,show,use};
  const arena=state.arena;
  const recoveryMs=3000,fallMs=900;
+ const reconnectMs=16500,holdMs=21000;
  state.hp=100;state.fall=0;
  function show(){
   stop();
@@ -24,13 +29,14 @@ window.createRoom=function({state,stop,meet,ground}){
  }
  function updateUI(){
   const live=me>=0;
-  $('roomStart').hidden=!!peer;$('roomLive').hidden=!live;$('connecting').hidden=!peer||live;
+  $('roomStart').hidden=!!session;$('roomLive').hidden=!live;$('connecting').hidden=!session||live;
   document.body.classList.toggle('connected',live);
   $('roomBtn').classList.toggle('live',live);
   $('roomBtn').querySelector('span').textContent=live?'好友房 · '+members.size+' 人':'好友联机';
   $('onlineCount').hidden=!live;$('onlineCount').textContent=members.size+' 人';
   if(!live)return;
-  $('liveCode').textContent=code;
+  routeLabel();
+  if($('liveCode').textContent!==code)$('liveCode').textContent=code;
   $('leaveRoom').textContent=host?'解散房间':'离开房间';
   const list=[...members.values()].sort((a,b)=>a.id-b.id);
   const key=JSON.stringify([state.pulse,...list.map(p=>[p.id,p.mode,p.play,p.hp,p.safe])]);
@@ -45,12 +51,19 @@ window.createRoom=function({state,stop,meet,ground}){
    return row
   }))
  }
- function leave(reason=''){
-  const old=peer;peer=server=null;
-  clearTimeout(deadline);clearInterval(timer);
+ function leave(reason='',remember=false){
+  const old=session;
+  // Let the same tab reclaim its held seat if the user retries after a timeout.
+  resume=remember&&old&&!host?{code,ticket:old.ticket,attempt:old.attempt,until:performance.now()+holdMs}:null;
+  session=null;
+  clearInterval(timer);
+  if(host){for(const c of links.values())send(c,{closed:true})}
+  else if(!remember)send(server,{bye:true});
+  server=null;lastWorld=0;
+  pending.clear();reserved.clear();
   links.clear();members.clear();others.clear();arena.reset();
   host=false;me=-1;rosterKey='';state.hp=lastHp=100;state.fall=0;
-  old?.destroy();
+  if(old)for(const route of Object.values(old.routes))route.net?.close(true);
   info.textContent=reason;updateUI();
   if(reason&&!dialog.open)notice(reason)
  }
@@ -66,7 +79,7 @@ window.createRoom=function({state,stop,meet,ground}){
   members.set(id,{id,...p,hp:100,safe:false,until:0,last:-Infinity,ready:[0,0,0,0]})
  }
  function send(link,data){
-  if(link?.open&&link.dataChannel?.readyState==='open'&&link.dataChannel.bufferedAmount<65536)link.send(data)
+  link?.send(data)
  }
  function damage(from,id){
   const a=members.get(from),b=members.get(id),now=performance.now();
@@ -143,93 +156,211 @@ window.createRoom=function({state,stop,meet,ground}){
   for(const [id,c] of links)if(members.has(id))send(c,{you:id,players,effects});
   sync()
  }
- function accept(c){
-  let id=1;while(links.has(id))id++;
-  if(id>=colors.length){c.on('open',()=>{c.send({full:true});setTimeout(()=>c.close(),400)});return}
-  links.set(id,c);
-  let lastSeen=performance.now();
-  const drop=()=>{
-   if(links.get(id)!==c)return;
-   clearInterval(check);
+ // Hold a seat briefly across automatic retries. A new socket must prove it
+ // belongs to this visit, and an older attempt cannot replace a newer one.
+ const reserved=new Map(),pending=new Set();
+ function drop(c,grace=true){
+  pending.delete(c);
+  const id=c.id;
+  if(links.get(id)===c){
    links.delete(id);
-   if(members.delete(id)){notice('玩家 '+(id+1)+' 已离开');broadcast()}
-  };
-  c.on('close',drop);c.on('error',drop);
-  const check=setInterval(()=>{
-   if(links.get(id)!==c){clearInterval(check);return}
-   if(performance.now()-lastSeen>20000){drop();c.close()}
-  },2500);
-  c.on('data',m=>{
-   if(links.get(id)!==c)return;
-   if(Number.isInteger(m?.target)){damage(id,m.target);return}
-   if(m?.item){launch(id,m.item,m.tilt);return}
+   const player=members.get(id);
+   members.delete(id);
+   if(grace&&c.ticket){
+    reserved.set(id,{player,ticket:c.ticket,attempt:c.attempt,until:performance.now()+holdMs})
+   }else notice('玩家 '+(id+1)+' 已离开');
+   broadcast()
+  }
+  c.close()
+ }
+ function seat(c,m){
+  const ticket=typeof m.ticket==='string'&&/^[a-f0-9]{32}$/.test(m.ticket)?m.ticket:null;
+  // If only the host's relay socket restarted, the other browser is still
+  // sending ordinary movement. Request its ticket before assigning a slot.
+  if(c.route==='relay'&&!ticket){
+   if(!c.requested||performance.now()-c.requested>850){c.requested=performance.now();c.send({hello:true})}
+   return false
+  }
+  const attempt=Number.isSafeInteger(m.attempt)?m.attempt:0;
+  let id=1;
+  if(ticket){
+   for(const [slot,old] of [...links,...reserved]){
+    if(old.ticket!==ticket)continue;
+    if(attempt<=old.attempt){drop(c,false);return false}
+    if(old.player){
+     members.set(slot,old.player);reserved.delete(slot)
+    }else{
+     links.delete(slot);old.close()
+    }
+    id=slot;break
+   }
+  }
+  while(links.has(id)||reserved.has(id))id++;
+  if(id>=colors.length){
+   c.send({full:true});pending.delete(c);c.ondata=null;
+   setTimeout(()=>c.close(),400);return false
+  }
+  pending.delete(c);
+  Object.assign(c,{id,ticket,attempt});links.set(id,c);
+  return true
+ }
+ function accept(c){
+  pending.add(c);
+  c.lastSeen=performance.now();
+  c.onclose=()=>drop(c);
+  c.ondata=m=>{
+   if(!session||!host)return;
+   if(c.id&&links.get(c.id)!==c)return;
+   if(m?.bye){drop(c,false);return}
+   if(c.id&&Number.isInteger(m?.target)){damage(c.id,m.target);return}
+   if(c.id&&m?.item){launch(c.id,m.item,m.tilt);return}
    if(!valid(m))return;
-   lastSeen=performance.now();
+   const first=!c.id;
+   if(first&&!seat(c,m))return;
+   c.lastSeen=performance.now();
    const {x,y,z,yaw,mode,play}=m,p={x,y,z,yaw,mode,play,slot:[2,3].includes(m.slot)?m.slot:1};
-   if(!members.has(id)){add(id,p);notice('玩家 '+(id+1)+' 加入了房间');broadcast()}
-   else if(members.get(id).hp)Object.assign(members.get(id),p)
-  })
+   if(!members.has(c.id)){add(c.id,p);notice('玩家 '+(c.id+1)+' 加入了房间')}
+   else if(members.get(c.id).hp)Object.assign(members.get(c.id),p);
+   if(first)broadcast()
+  }
  }
  function receive(m){
+  if(m?.hello&&server.route==='relay'){
+   session.attempt++;
+   greet();return
+  }
+  if(m?.closed){leave('房主已解散房间。');return}
   if(m?.full){leave('房间已满，最多 6 人。');return}
   if(Number.isInteger(m?.hit)){notice(m.hit?'命中  ·  −'+(m.points===50?50:25):'对方正在恢复');return}
   if(!Array.isArray(m?.players)||m.players.length>6||!m.players.every(p=>valid(p)&&
     Number.isInteger(p.id)&&p.id>=0&&p.id<6&&Number.isInteger(p.hp)&&p.hp>=0&&p.hp<=100))return;
   const next=new Map(m.players.map(p=>[p.id,p]));
-  if(!next.has(0)||!next.has(m.you)||!m.you||(me>=0&&m.you!==me))return;
-  lastWorld=performance.now();
-  if(me<0){
-   clearTimeout(deadline);me=m.you;
-   meet(next.get(0),me);send(server,pose());dialog.close();notice('已加入房间')
+  if(!next.has(0)||!next.has(m.you)||!m.you||next.size!==m.players.length)return;
+  if(lastWorld&&me!==m.you)return;
+  if(!lastWorld){
+   const rejoin=me>=0;
+   me=m.you;
+   if(!rejoin){meet(next.get(0),me);dialog.close()}
+   info.textContent='';session.failures=0;
+   notice(rejoin?'已重新连接':server.route==='relay'?'已通过加密中转加入':'已加入房间')
   }
+  lastWorld=performance.now();
   members.clear();for(const [id,p] of next)members.set(id,p);
   arena.receive(m.effects);
   sync()
  }
+ function routeLabel(){
+  if(!session)return;
+  const {routes}=session;
+  const direct=routes.rtc?.ready,relay=routes.relay?.ready;
+  const waiting=host?!direct&&!relay:!lastWorld;
+  const label=waiting?'网络波动，正在自动重连…':host?
+   direct&&relay?'WebRTC 和加密中转均可用':direct?'WebRTC 可用':'加密中转可用':
+   server.route==='rtc'?'已连接 · WebRTC':'已连接 · 加密中转';
+  if($('roomRoute').textContent!==label)$('roomRoute').textContent=label;
+  $('roomRoute').classList.toggle('wait',waiting)
+ }
+ function greet(){
+  session.greeted=performance.now();
+  server.send({...pose(),ticket:session.ticket,attempt:session.attempt})
+ }
+ function openRoute(route){
+  const s=session,now=performance.now();
+  const entry=s.routes[route]={ready:false};
+  const active=()=>session===s&&s.routes[route]===entry;
+  const timeout=host?11000:route==='relay'?5400:s.attempt?6300:3400;
+  entry.expires=now+timeout;
+  if(!host){
+   s.attempt++;
+   $('connectStep').textContent=route==='relay'?'正在尝试加密中转…':s.attempt===1?'正在连接房主…':'正在重新连接房主…'
+  }
+  function failed(reason){
+   if(!active())return;
+   delete s.routes[route];
+   if(host){
+    for(const c of [...pending,...links.values()])if(c.route===route)drop(c)
+    s.retry[route]=performance.now()+Math.min(24000,1400*2**s.tries[route]++)+Math.random()*400
+   }else{
+    const wasPlaying=!!lastWorld;
+    if(wasPlaying){
+     s.deadline=performance.now()+reconnectMs;
+     notice('网络中断，正在自动重连…')
+    }
+    if(reason==='missing')s.missing=true;
+    lastWorld=0;server=null;
+    // Retry a working relay first. A slow WebRTC handshake may have been
+    // the reason this guest needed the relay in the first place.
+    s.next=wasPlaying||route==='rtc'?'relay':'rtc';
+    s.delay=performance.now()+(s.failures++?Math.min(3500,350*s.failures)+Math.random()*250:0)
+   }
+   entry.net?.close();
+   updateUI()
+  }
+  entry.failed=failed;
+  function ready(up){
+   if(!active())return;
+   entry.ready=up;
+   if(host&&up){
+    entry.live=true;
+    s.tries[route]=0;
+    if(me<0){me=0;add(0,pose());broadcast()}
+   }
+   if(host&&me>=0)routeLabel()
+  }
+  function connected(c){
+   if(!active()){c.close();return}
+   if(host){accept(c);return}
+   server=c;
+   c.ondata=m=>{if(active()&&server===c)receive(m)};
+   greet()
+  }
+  try{entry.net=window.roomNetwork[route]({host,code,ready,connected,failed})}
+  catch{failed('network')}
+ }
+ function tick(){
+  const s=session,now=performance.now();
+  if(!s)return;
+  if((me<0||!host&&!lastWorld)&&now>s.deadline){
+   leave(me>=0?'与房主失去连接，请重新加入。':s.missing?'未找到房间，请核对房间码并确认房主在线。':
+    '连接超时，请检查网络，确认双方已刷新到最新版。',true);return
+  }
+  if(host){
+   for(const route of ['rtc','relay']){
+    const entry=s.routes[route];
+    if(!entry&&now>=s.retry[route])openRoute(route);
+    else if(entry&&!entry.ready&&now>entry.expires&&!entry.live)entry.failed('network')
+   }
+   for(const c of pending)if(now-c.lastSeen>7000)drop(c,false);
+   for(const c of links.values())if(now-c.lastSeen>10000)drop(c);
+   for(const [id,r] of reserved)if(r.until<now){reserved.delete(id);notice('玩家 '+(id+1)+' 已离开')}
+   if(me>=0)broadcast()
+  }else if(lastWorld){
+   if(now-lastWorld>6500)s.routes[server.route].failed('stale');
+   else send(server,pose())
+  }else{
+   const entry=s.routes.rtc||s.routes.relay;
+   if(entry&&now>entry.expires)entry.failed('timeout');
+   if(server&&now-s.greeted>850)greet();
+   if(!s.routes.rtc&&!s.routes.relay&&now>=s.delay)openRoute(s.next)
+  }
+ }
  function start(create){
-  if(peer)return;
+  if(session)return;
   code=create?makeCode():parse($('roomCode').value);
   if(!/^[A-HJ-NP-Z2-9]{10}$/.test(code)){info.textContent='请输入 10 位房间码或完整邀请链接。';return}
-  host=create;info.textContent='';
-  const fail='连接失败，请检查网络和房间码，并确认房主仍在线。';
-  try{peer=new Peer(prefix+(host?code:makeCode()),{debug:0})}
-  catch{leave('当前浏览器不支持联机，请使用新版浏览器。');return}
-  const current=peer;
-  updateUI();
-  deadline=setTimeout(()=>leave(fail),22000);
-  peer.on('error',e=>{
-   if(peer!==current)return;
-   if(me<0||e.type==='unavailable-id')leave(fail)
-  });
-  peer.on('disconnected',()=>{
-   if(peer!==current)return;
-   if(me<0){leave(fail);return}
-   if(host)info.textContent='信令暂时中断，正在恢复新玩家加入功能。';
-   setTimeout(()=>{if(peer===current&&peer.disconnected&&!peer.destroyed)peer.reconnect()},2500)
-  });
-  peer.on('connection',c=>{if(peer===current&&host)accept(c);else c.close()});
-  peer.on('open',()=>{
-   if(peer!==current)return;
-   info.textContent='';
-   if(me>=0)return;
-   if(host){
-    clearTimeout(deadline);me=0;add(0,pose());broadcast()
-   }else{
-    const c=server=peer.connect(prefix+code,{reliable:true,serialization:'json'});
-    const lost=()=>{if(server===c)leave(me<0?fail:'房间已关闭或连接中断。')};
-    c.on('open',()=>send(c,pose()));c.on('close',lost);c.on('error',lost);
-    c.on('data',m=>{if(server===c)receive(m)})
-   }
-   timer=setInterval(()=>{
-    if(host)broadcast();
-    else if(me>=0){
-     if(performance.now()-lastWorld>16000)leave('与房主的连接已中断。');
-     else send(server,pose())
-    }
-   },70)
-  })
+  host=create;info.textContent='';lastWorld=0;
+  const prior=!host&&resume?.code===code&&resume.until>performance.now()?resume:null;
+  resume=null;
+  session={ticket:prior?.ticket||window.roomNetwork.randomId(),attempt:prior?.attempt||0,routes:{},retry:{rtc:0,relay:0},tries:{rtc:0,relay:0},
+   deadline:performance.now()+23000,failures:0,delay:0,next:'rtc'};
+  $('connectStep').textContent='正在创建房间…';
+  updateUI();tick();
+  timer=setInterval(tick,70)
  }
-
+ window.addEventListener('online',()=>{
+  if(!session)return;
+  session.retry.rtc=session.retry.relay=session.delay=0;tick()
+ });
  let hudKey;
  function frame(dt){
   const k=1-Math.exp(-dt*19),now=performance.now();
@@ -267,9 +398,12 @@ window.createRoom=function({state,stop,meet,ground}){
   catch{info.textContent='可直接分享房间码 '+code}
  };
  window.addEventListener('pagehide',()=>leave());
- if(location.hash.startsWith('#room=')){
+ function invitation(){
+  if(session||!/^#room=/i.test(location.hash))return;
   $('roomCode').value=parse(location.hash);
   show()
  }
+ window.addEventListener('hashchange',invitation);
+ invitation();
  return room
 };

@@ -1,4 +1,4 @@
-"""Opt-in WebRTC integration check. Uses PeerJS signaling and two isolated browsers."""
+"""Two-browser integration test. Use --relay to block PeerJS on both sides."""
 from http.server import ThreadingHTTPServer
 from threading import Thread
 from pathlib import Path
@@ -6,8 +6,10 @@ import sys
 from playwright.sync_api import sync_playwright, expect
 from pulse import Quiet
 
-if len(sys.argv) > 1:
-    url = sys.argv[1]
+relay_only = '--relay' in sys.argv
+targets = [s for s in sys.argv[1:] if s != '--relay']
+if targets:
+    url = targets[0]
 else:
     server = ThreadingHTTPServer(('127.0.0.1', 0), Quiet)
     Thread(target=server.serve_forever, daemon=True).start()
@@ -21,6 +23,8 @@ def capture(p, name):
 
 def visit(browser, link):
     p = browser.new_page(viewport=dict(width=1080, height=660))
+    if relay_only:
+        p.route_web_socket('**/0.peerjs.com/**',lambda ws:ws.close(code=1000))
     p.on('pageerror', lambda e: errors.append(str(e)))
     p.on('console', lambda m: print(m.text[:170]) if m.type == 'error' else None)
     p.goto(link, wait_until='domcontentloaded', timeout=90000)
@@ -51,7 +55,10 @@ def test(a, other):
         print('Join failed', b.locator('#roomInfo').text_content())
         raise
     a.wait_for_function('campus.state.room.others.size===1')
-    print('Two browsers connected', flush=True)
+    route=b.locator('#roomRoute').text_content()
+    if relay_only:
+        assert '加密中转' in route
+    print('Two browsers connected', route, flush=True)
     a.keyboard.press('l')
     expect(a.locator('#roster div')).to_have_count(2)
     assert '♥' not in a.locator('#roster').inner_text()
