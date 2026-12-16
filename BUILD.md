@@ -56,6 +56,8 @@ python blender_scene.py
 
 ```sh
 node qa/driving.cjs
+node qa/underpasses.cjs
+node qa/site10.cjs
 node qa/places13.cjs
 node qa/closeups12.cjs
 node qa/routes.cjs

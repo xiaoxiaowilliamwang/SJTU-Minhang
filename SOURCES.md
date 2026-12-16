@@ -1,5 +1,9 @@
 # 来源、授权与署名
 
+S4 五处桥洞根据现场照片和既有道路轴线绘制，估算范围见[街景记录](street.md)。二餐北侧的旧小卖部按现场反馈移除。原始照片和个人文档未随项目分发。
+
+仰思坪「百岁雄风」的展翅轮廓、基座和题字布局参考[交大新闻网](https://news.sjtu.edu.cn/jdyw/20180404/8530.html)及[校园雕塑报道](https://news.sina.com.cn/c/2021-08-05/doc-ikqciyzk9608926.shtml)。鹰羽、爪、石狮鬃毛和底座纹饰用程序建模。六处石狮沿用各自的原位置和尺度，采用统一的绣球与幼狮造型，局部雕饰为创作性补充。
+
 南体和东转的实景来源、影像年代及估计范围见[南体核对记录](SOUTH13.md)和[东转核对记录](EAST13.md)。
 
 题字与停车的照片、文字及复原范围见[实景校对记录](INSCRIPTIONS.md)。[校门与思源湖](GATELETTERS12.md)、[餐饮和店面](SHOPS12.md)、[教学楼](COURTS12.md)、[铁生馆等](HALLLETTERS12.md)以及[停车资料](PARKING12.md)分别列明依据。食堂共用的六个行书轮廓改绘自 Jucember 的[二餐照片](https://commons.wikimedia.org/wiki/File:SJTU_2cafeteria.JPG)，改绘项沿用 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)，具体条目和修改见[店面记录](SHOPS12.md)。早期章节中的通用字体说明适用于各章原有模型。

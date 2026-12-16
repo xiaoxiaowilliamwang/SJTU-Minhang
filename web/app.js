@@ -24,6 +24,7 @@ class CollisionSystem{
    }
   };
   for(const [z,points,holes] of d.site10Floors)add(points,{points,holes,tread:z},.002);
+  for(const [points,start,end] of d.underpassFloors)add(points,{points,start,end,grade:true},.002);
   for(const points of [...d.site9Solids,...d.site10Solids])add(points,{points,kind:"landmark"},.29);
   for(let b of [...d.buildings,...d.areas.filter(f=>f.kind=='water')]){
    if(b.id==='w279309242'||b.id==='w292024319'||b.collision==='none')continue;
@@ -54,6 +55,14 @@ class CollisionSystem{
   for(let f of this.grid.get(Math.floor(x/32)*10000+Math.floor(y/32))||[]){
    if(f.a){if(dist(p,project(p,f.a,f.b))<f.width){road=true;z=Math.max(z,f.z);if(f.id==='w279307546')pier=true;if(f.id==='w1014047963')spur=true}continue}
    let q=f.points;
+   if(f.grade){
+    if(inside(p,q)){
+     const dx=q[1][0]-q[0][0],dy=q[1][1]-q[0][1];
+     const t=((x-q[0][0])*dx+(y-q[0][1])*dy)/(dx*dx+dy*dy);
+     z=Math.max(z,f.start+(f.end-f.start)*t)
+    }
+    continue
+   }
    if(f.tread){if(inside(p,q)&&!f.holes.some(h=>inside(p,h)))z=Math.max(z,f.tread);continue}
    if(inside(p,q)&&!(f.holes||[]).some(h=>inside(p,h))){
     if(f.kind==='water')water=true;else return -1
@@ -210,7 +219,8 @@ class CollisionSystem{
     else if(u>-7&&u<15&&v>-2&&v<7.5)z=.065;
     else if(u>-6&&u<0&&v>-18&&v<-2)z=.06
    }
-   if(hypot(x+421.09,y+411.341)<1.85||hypot(x+513.6,y+300.1)<2.12)return -1;
+   const [eagleX,eagleY]=local8(-421.09,-411.341,.107);
+   if((Math.abs(eagleX)<2.02&&Math.abs(eagleY)<1.73)||hypot(x+513.6,y+300.1)<2.12)return -1;
    let X=x+439.8645,Y=y+142.248,u=Math.abs(X*.99433+Y*.10633),r=X*.10633-Y*.99433;
    if(r>-2.8&&r<14.13){
     if(Math.abs(u-5.97)<.73&&Math.abs(r-1.12)<.73)return -1;
@@ -318,7 +328,7 @@ const pos=()=>[player.x,player.y];
 const keyPlaces=['思源门','思源门花坛','思源湖小广场','思源湖','图书信息楼','包玉刚图书馆','东上院','东中院','东下院','凯旋门','东大门','菁菁堂','陈瑞球楼','第一餐饮大楼','上院','下院','霍英东体育中心','致远湖','李政道图书馆'];
 class BuildingManager{
  constructor(){
-  this.places=[...d.buildings,...d.extra10.filter(r=>!d.areas.some(a=>a.id===r.id)),...d.areas.filter(o=>o.name),...d.pois.filter(o=>o.name&&(o.kind==='gate'||['west','welcome11','sjtu214','n2835240260','n2835240281'].includes(o.id)))].map(f=>{
+  this.places=[...d.buildings,...d.extra10.filter(r=>!d.areas.some(a=>a.id===r.id)),...d.areas.filter(o=>o.name),...d.pois.filter(o=>o.name&&(o.kind==='gate'||o.kind==='underpass'||['west','welcome11','sjtu214','n2835240260','n2835240281'].includes(o.id)))].map(f=>{
    let name=f.id==='w130800047'?'捭阖塘 · 九曲桥':f.id==='w279301643'?'主图书馆':f.id==='n2835240281'?'百岁雄风':f.name||'建筑 '+f.id,rank=keyPlaces.indexOf(name);
    let aliases=[f.name,...(f.aliases||[]),f.id==='w279495023'?'人工智能学院 闵行办公室':'',f.name.includes('机械与动力学院')?'机械与动力工程学院 机动学院':'',f.id==='w283276215'?'电子信息与电气工程学院 电院':'',f.name.replace('餐饮大楼','食堂').replace('第',''),f.id==='r16439960'?'光彪楼 致远学院':'',f.tags?.['name:en'],f.tags?.alt_name,f.id,f.kind==='dorm'?'宿舍 公寓':'',f.kind==='dining'?'食堂':'',f.id==='w279301643'?'主图书馆 主馆 图书信息楼':'',f.id==='n3268435577'?'南大门':''].join(' ');
    return {f,name,rank:rank<0?f.name?100:200:rank,terms:(name+aliases).toLowerCase(),p:f.position?.slice(0,2)||mean(f.points),target:f.walkDoor||f.entry||mean(f.points)}
@@ -428,7 +438,7 @@ class CarLanes{
   for(let i=Math.floor((x-2.62)/32);i<=Math.floor((x+2.62)/32);i++)
    for(let j=Math.floor((y-2.62)/32);j<=Math.floor((y+2.62)/32);j++)
     for(const obj of collision.grid.get(i*10000+j)||[]){
-     if(obj.a||obj.tread||obj.kind==='water')continue;
+     if(obj.a||obj.tread||obj.grade||obj.kind==='water')continue;
      if(intersects(obj.points)||obj.holes?.some(intersects))return -1
     }
   for(const u of [-2.26,2.26])for(const v of [-.88,.88]){
@@ -685,8 +695,8 @@ function teleport(o){
  w279302450:[-442.98,-180.8,.004,.156,.953],
  n2835240260:[-413,-188.6,-.493,.057,.807],
  w292024319:[-395,-319,-.846,.151,.8],
- n2835240281:[-420,-425,-.077,.133,.73],
- sjtu214:[-421,-437,0,.073,.77]}[o.f.id]||Object.values(d.views10).find(v=>v.place===o.f.id&&v.group!=='运动场地')?.pose||d.streetViews10[o.f.id];
+ n2835240281:[-420,-425,-.077,.19,.81],
+ sjtu214:[-421,-437,0,.073,.77]}[o.f.id]||Object.values(d.views10).find(v=>v.place===o.f.id&&!v.altitude&&v.group!=='运动场地')?.pose||d.streetViews10[o.f.id];
  if(scenic){
   [player.x,player.y,player.z]=collision.land(scenic[0],scenic[1]);player.yaw=scenic[2];
   change(state.mode==='bike'?'bike':'walk');if(state.mode==='walk'){pitch=scenic[3];state.lens=scenic[4]}return
@@ -863,6 +873,7 @@ function select(o,center=false){
  map.paint(true)
 }
 const words10={
+ lion:['石狮','石狮子','狮子'],eagle:['神鹰','神鹰雕塑','铜鹰'],
  w279301641:['三餐','第三食堂','第三餐厅','第三餐饮大楼'],
  detail_eastSq:['东转','东转小广场','东转广场'],detail_eastStage:['东转小舞台','二餐小舞台'],
  detail_eastIsland:['东区大转盘'],detail_southLap:['南体','南区体育场','南体跑道','南体操场'],
@@ -962,7 +973,9 @@ const shots={...d.views9,...d.views10};
 function setShot(s){
  const [x,y,dir,angle,fov]=s.pose;
  chosen=landmark(s.place)||manager.nearest([x,y]);
- [player.x,player.y,player.z]=collision.land(x,y);player.yaw=dir;pitch=angle;state.lens=fov;
+ [player.x,player.y,player.z]=collision.land(x,y);
+ if(s.altitude){change('fly');player.z=s.altitude}
+ player.yaw=dir;pitch=angle;state.lens=fov;
 }
 for(const [key,shot] of [...Object.entries(d.views10),...Object.entries(d.views9)].reverse())lakeStop(key,shot.title,()=>setShot(shot));
 const occupiedShots=new Set([...$('shortcuts').children].map(b=>b.dataset.id))
@@ -985,7 +998,7 @@ for(const k of ['w279309242','n3268435577','sjtu300','welcomeFace','welcome11'])
 }
 const searchShots=$('viewQuery'), shotButtons=[...$('shortcuts').children];
 const indexed=shotButtons.map((b,order)=>{
- const k=b.dataset.id,s=shots[k],place=landmark(s?.place||k);
+ const k=b.dataset.id,s=shots[k],place=s?.altitude?null:landmark(s?.place||k);
  return {b,k,order,title:normalize10(b.textContent),name:normalize10(place?.name||''),words:normalize10([b.textContent,place?.terms,s?.group,k,...(words10[k]||[])].join(' '))}
 });
 let firstShot;
@@ -1118,7 +1131,7 @@ class AssetManager{async load(){return window.createRenderer(v,d,msg=>$('message
 const assets=new AssetManager,renderer=window.renderer=await assets.load();
 const api=window.campus={state,renderer,collision,net,nav,map,manager,weather,clock,assets,control,cam,vehicle,change,home,teleport,overview,turn,openTour,preview,rates,setRate,ready:false};
 home();const focus=qs.get('view')||(!['east','west','lake','library','overview','hall','third'].some(key=>qs.has(key))?'welcome11':null);
-if(focus&&Object.hasOwn(shots,focus))setShot(shots[focus]);
+if(focus&&Object.hasOwn(shots,focus)){setShot(shots[focus]);state.detailLens=!!d.views12[focus]}
 else if(focus&&landmark(focus)){chosen=landmark(focus);teleport(chosen)}
 else if(qs.has('overview'))overview();else if(!qs.has('lake')){chosen=landmark(qs.has('library')?'w279301643':qs.has('third')?'w279301641':qs.has('west')?'west':qs.has('hall')?'w279301639':'w279309242');teleport(chosen)}
 if(qs.get('qa')==='1')$('qa').hidden=false;

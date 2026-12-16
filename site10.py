@@ -10,7 +10,12 @@ import detail10,shore10,zhiyuan10
 PARTS=MODULES+EXTRAS+[detail10]
 RECORDS=[r for m in EXTRAS for r in getattr(m,'RECORDS',[])]
 IDS={k:m.__name__ for m in MODULES for k in m.IDS}
-assert len(IDS)==sum(len(m.IDS) for m in MODULES)==242
+# Keep the source survey intact: the facade builders use its original row numbers.
+# The former kiosk between East 15 and East 16 is gone. Exclude it by OSM ID.
+REMOVED={'w1213372079'}
+def active_buildings(buildings):
+ return [b for b in buildings if b['id'] not in REMOVED]
+assert len(IDS)==sum(len(m.IDS) for m in MODULES)==241 and IDS.keys().isdisjoint(REMOVED)
 LABELS={'service10':'新学服','street10':'校园餐饮','civic10':'公共建筑','field10':'教学与体育','support10':'生活与配楼','engineering10':'理工医农','humanities10':'文体与院系','housing10':'学生公寓','courts10':'运动场地','east_add10':'东部补建','neighborhood10':'生活服务'}
 LABELS.update(east13='东转',south13='南体')
 NAMES={k:v for m in MODULES for k,v in m.NAMES.items()}
@@ -79,6 +84,7 @@ def roads(d):
   if hasattr(m,'roads'):m.roads(d)
  d['roads']=[r for r in d['roads'] if r['id'] not in SKIP_ROADS]
 def attach(d):
+ d['buildings']=active_buildings(d['buildings'])
  meta=json.loads((ROOT/'build/height10.json').read_text())
  roads(d)
  for b in d['buildings']:

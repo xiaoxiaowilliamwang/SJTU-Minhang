@@ -2,7 +2,8 @@
 from math import *
 from buildings import Frame,BOX
 from environment import Kit
-from landmarks import lion,_trimmed
+from landmarks import _trimmed
+from stone_lions import lion
 import gateletters12
 from hall8 import volume,sector,windows,frame
 E0=(1301.51,636.25); EA=1.93
@@ -41,18 +42,6 @@ def postlamp(f,x,y,h):
   g.add(DARK,[p(a,.32,.69),p(u,.32,.69),p(a,0,.86)],[(0,1,2)])
  for c,v,fs in g.parts():f.b.put(c,v,fs)
  ball(f,DARK,x,y,h+.89,.072,.072,.108)
-def lion9(f,x,y):
- lion(f,x,y)
- for side in [-1,1]:
-  for j in range(6):
-   a=j*.52
-   ball(f,'#d7d1c4',x+side*(.4+.08*sin(a)),y-.19-.13*cos(a),2.5+j*.16,.113,.121,.122,8)
-  ball(f,STONE,x+side*.218,y-.617,3.06,.072,.051,.055)
-  ball(f,WHITE,x+side*.214,y-.58,3.147,.165,.084,.058)
- f.box('#948876',x,y-.747,2.774,.49,.046,.053)
- f.box('#c4bbab',x,y-.65,.45,.9,.054,.6)
- f.box(WHITE,x,y-.68,.51,.76,.066,.49)
- for i in range(9):f.post(WHITE,x+.122*(i-4),y-.63,1.17,.12,.077,8)
 def palace_roof(f,w,d,e,crest,main=True):
  # Sweep the two long slopes outwards only below the gable, then close the hip ends.
  a=.59*w;cut=.48;lift=.89 if main else .44;scale=1 if main else .64
@@ -368,7 +357,7 @@ def east(b):
   palace_roof(a,4.26,3.17,3.44,5.103,False)
   f.box('wall:#993b2a',s*33.68,.11,-.058,29.94,.46,2.98)
   f.box(JADE,s*33.68,.15,2.85,30.12,.86,.216)
-  lion9(f,s*8.51,-7.3)
+  lion(f,s*8.51,-7.3)
   sector(f,'#91856d',8.51*s,-7.3,1.11,1.93,pi,2*pi,.06,.254,24)
   for j in range(34):
    q=pi+(j+.5)*pi/34;ball(f,['#9b2241','#c2416c','leaf:#425b2c'][j%3],8.51*s+1.54*cos(q),-7.3+1.54*sin(q),.33,.139,.14,.168,6)
@@ -591,7 +580,7 @@ def south(b):
    if s==-1:continue
    for i,(u,v) in enumerate(zip(ring,ring[1:]+ring[:1])):
     b.put('#beb3a5' if i in (0,4,5) else '#e7dccc',[g.p(x*l,y,17.42+z*l) for (x,z),l,y in [(u,1,-3.21),(v,1,-3.21),(v,.71,-3.117),(u,.71,-3.117)]],[(0,1,2,3)])
-  lion9(f,s*8.127,-5.115)
+  lion(f,s*8.127,-5.115)
   for sign in [-1,1]:
    x=s*8.127+sign*.586
    f.box('#892239',x,-6.364,.167,.726,.652,.5)

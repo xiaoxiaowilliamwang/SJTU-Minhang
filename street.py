@@ -15,67 +15,6 @@ HERE=Path(__file__).resolve().parent
 PAPER='#fcf8ea';IRON='#404648';WINE='#943c37';CHALK='#d5d3cb'
 TRIM='#b5b6b2';BRASS='#d9b57c';BLUE='#215794'
 
-def portal(mesh,road):
-    """S4 underpass. Keep the original 6 m road axis and grade."""
-    q=LineString(road['points'])
-    if q.coords[0][0]>q.coords[-1][0]:q=q.reverse()
-    x,y,t=sample(q,q.length*.5)
-    b=Batch('S4-crossing-03',mesh)
-    f=Frame(b,(x,y),t)
-    L=q.length
-    # 4m clear height under bulkhead and nominal 4m walkways
-    f.box('#9e9d94',0,0,4.21,L,15.49,1.34)
-    f.box('#c7c6c0',0,0,4.104,L,14.12,.11)
-    for j in range(-5,6):
-        f.box('#898c88',j*2.72,0,4.086,.038,13.91,.02)
-    for side in (-1,1):
-        f.box('#978c80',0,side*7.29,-.05,L,.62,4.4)
-        f.box('road:#b4afa6',0,side*5.02,-.05,L,3.97,.13)
-        f.box(IRON,0,side*6.923,.06,L,.14,.28)
-        f.box('#c3b7a1',0,side*6.905,3.69,L,.22,.28)
-        f.box('light:#ffe6af',0,side*6.87,3.632,L-.44,.16,.06)
-        f.box(IRON,0,side*4.2,3.992,L,.19,.112)
-        for i in range(-5,6):
-            f.box('light:#fff3d3',i*2.72,side*4.2,3.959,2.35,.122,.039)
-        for j in range(42):
-            u=(j-20.5)*L/42
-            f.box('#847e77',u,side*5,.0805,.014,3.9,.003)
-        for j in range(1,5):f.box('#847e77',0,side*(3+j*.775),.0805,L,.014,.003)
-        # A brick screen. Model front and reveal of each oriented brick.
-        palette=['#863c30','#b46149','#ad5644','#a24a3e','#bd7357']
-        for row in range(16):
-            z=.34+row*.207
-            for col in range(68):
-                u=(col-33.5+(row%2)*.36)*(L-.65)/68
-                a=side*.54*sin(col*.145+row*.34)
-                o=Frame(b,f.p(u,side*6.894),t+a+(pi if side<0 else 0))
-                c=palette[(row*3+col*7+int(3*sin(col*.2)))%5]
-                o.panel(c,0,-.08,z,.421,.192)
-                for k in (-1,1):
-                    v=[o.p(.21*k,Y,Z) for Y,Z in [(-.08,z),(.105,z),(.105,z+.192),(-.08,z+.192)]]
-                    b.put('#773d34',v,[(0,1,2,3) if k==1 else (3,2,1,0)])
-        # Aprons flare out to meet the sidewalks before the high road.
-        for end in (-1,1):
-            u=end*L*.5
-            apron=[f.p(u,side*3.02,.039),f.p(u+end*9,side*3.02,.039),f.p(u+end*9,side*4.67,.039),f.p(u,side*7,.039)]
-            b.put('road:#bcb4a7',apron,[(0,1,2,3) if end*side>0 else (3,2,1,0)])
-            for k in range(9):
-                X=u+end*(k+.5)
-                w=3.97-2.33*(k+.5)/9
-                f.box('#9b958b',X,side*(3.022+w*.5),.039,.019,w,.002)
-        # Heading signs on the two outward faces, aligned over the road.
-        a=Frame(b,f.p(side*L*.5,0),t+side*pi/2)
-        a.box('#a19c91',0,0,4.055,15.75,.43,1.84)
-        a.box('#dad5c7',0,0,5.882,16.02,.54,.19)
-        a.box(WINE,0,-.227,4.46,3.56,.056,.93)
-        a.label(PAPER,'三号通道',0,-.265,4.678,.522,1.24)
-        for k in (-1,1):
-            a.box('#b9b5ac',k*7.37,.02,-.05,.75,.79,4.21)
-            a.box('#f3cc6d',k*7.37,-.39,.25,.5,.045,1.01)
-            for j in range(4):a.box(IRON,k*7.37,-.42,.273+j*.245,.50,.027,.105)
-    b.flush()
-    return q
-
 def street_plate(b,p,t,street,roman):
     f=Frame(b,p,t)
     f.post(IRON,0,0,-.045,2.96,.061)
@@ -131,8 +70,10 @@ def generate(data,mesh):
     route=S.union_all([walk,bike])
     near=route.buffer(36)
     roads=[(q,LineString(q['points'])) for q in data['roads'] if near.intersects(LineString(q['points']))]
-    tunnel=portal(mesh,next(q for q,l in roads if q['id']=='w415101555'))
-    counts['portal']=1
+    import underpasses
+    underpasses.generate(mesh)
+    tunnel=next(l for q,l in roads if q['id']=='w415101555')
+    counts['portal']=len(underpasses.CROSSINGS)
     hard=[Polygon(a['points']).buffer(.24) for a in data['buildings'] if near.intersects(Polygon(a['points']))]
     hard +=[Polygon(a['points']).buffer(3.51 if a['kind']=='water' else .2) for a in data['areas'] if a['kind'] not in ('grass','wood') and near.intersects(Polygon(a['points']))]
     hard +=[Point(a['entry']).buffer(3.42) for a in data['buildings']]
@@ -247,6 +188,7 @@ def generate(data,mesh):
         if key in ('course_camphor','course_groundcover','course_bollard'):
             r=.51 if key=='course_camphor' else .18
             items[:]=[v for v in items if not east13.in_area(*v) and not len(floors.query(Point(*v[:2]),predicate='dwithin',distance=r))]
+    underpasses.clear(poses)
     for key,obj,lod in [('course_camphor',plant('camphor',4),plant('camphor',4,True)),('course_groundcover',bed(),None),('course_bollard',bollard(),None)]:
         if poses[key]:mesh.instance(key,obj,poses[key],lod=lod)
         counts[key]=len(poses[key])

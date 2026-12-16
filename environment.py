@@ -387,6 +387,7 @@ def generate(data,mesh):
         g.flush('water_'+str(i),mesh)
     # Navigation geometry, separate layers by road class. Intersection curbs clipped.
     import east13
+    import underpasses
     road_levels={}
     for i,(q,l,p) in enumerate(zip(roads,lines,surfaces)):
         if q['id'] in ('w279307546','w130799872','w130799826','w130799837','north10-jiaohui-link'):continue
@@ -404,8 +405,7 @@ def generate(data,mesh):
         if high:
             for j in range(8,int(l.length),31):
                 x,y,t=sample(l,j)
-                # South Siyuan Road crossing is now carried on the box in street.py.
-                if -93<x<-61 and -104<y<-79:continue
+                if underpasses.CLEAR.contains(Point(x,y)):continue
                 g.box(stone,(x,y,3.1),(1.29,w*.34,6.31),t)
                 g.box(stone,(x,y,5.76),(1.85,w*.97,1.04),t)
         if bridge or high or w>=5:
@@ -415,6 +415,7 @@ def generate(data,mesh):
                     ids=[j for j in road_index.query(edge,predicate='intersects') if j!=i and not roads[j]['kind'].startswith('motorway')]
                     if ids:edge=edge.difference(S.union_all([surfaces[j] for j in ids]))
                     # The broad concrete crossing has no centreline kerbs.
+                    if edge.intersects(underpasses.CLEAR):edge=edge.difference(underpasses.CLEAR)
                     if edge.intersects(east13.KERB_CUT):edge=edge.difference(east13.KERB_CUT)
                 for piece in S.get_parts(edge):
                     for a,b in zip(piece.coords,list(piece.coords)[1:]):
@@ -585,6 +586,8 @@ def generate(data,mesh):
     import cyclecourts12
     cyclecourts12.build(data,mesh,poses)
     parking12.build(data,mesh,poses)
+    underpasses.clear(poses)
+    underpasses.plant(poses)
     Path('build').mkdir(exist_ok=True)
     Path('build/instances.json').write_text(json.dumps(poses,separators=(',',':')),encoding='utf-8')
     for name,parts,lod in assets():

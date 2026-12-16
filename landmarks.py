@@ -4,6 +4,7 @@ No image data is bundled. See landmarks.md for limits and visual sources.
 """
 import math
 from buildings import Batch,Frame
+from stone_lions import lion
 brick='wall:#a75040'
 terra='wall:#b65e4b'
 rust='wall:#944638'
@@ -118,11 +119,8 @@ def bao(b,d):
         for i in range(28):
             t=math.tau*i/28
             f.box('#bd8268',x+.461*math.sin(t),-2.43-.461*math.cos(t),1.52,.012,.012,10.86)
-    class Scaled(Frame):
-        def p(self,x,y,z=0):
-            return super().p(x*.664,y*.664,1.468+z*.664)
     for s in (-1,1):
-        lion(Scaled(b,f.p(s*5.97,-1.12),f.a-s*.33),0,0)
+        lion(Frame(b,f.p(s*5.97,-1.12),f.a-s*.33),0,0,scale=.664,base=1.468,side=s)
     from campusletter12 import place
     place(f,'baoyu',10.753,-2.581,5.024,1.293,6.557,'metal:#ecbf67','#966235',.093)
     # The vestibule doors have a bronze mullion and a narrow contrast stripe.
@@ -150,31 +148,6 @@ def bao(b,d):
         f.box('#bcb7ae',0,-13.85+.53*j,-.03,26.4,.54,.135+j*.127)
         f.box('#d2c9ba',0,-14.10+.53*j,.079+j*.127,26.42,.057,.032)
     f.box('#bcb7ae',0,-11.50,0,18.32,1.26,.485)
-
-def lion(f,x,y):
-    # Stylised carved stone at gate height, built out of overlapping lobes.
-    def lobe(u,v,z,a,c,h,m=ivory):
-        n=12
-        pts=[]
-        for r in range(7):
-            t=math.pi*(.02+.96*r/6)
-            for i in range(n):
-                q=math.tau*i/n
-                pts.append(f.p(x+u+a*math.sin(t)*math.cos(q),y+v+c*math.sin(t)*math.sin(q),z-h*math.cos(t)))
-        f.b.put(m,pts,[(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for j in range(6) for i in range(n)])
-    for z,r,h in [(0,1.43,.2),(.2,1.29,.13),(.33,1.18,.82),(1.15,1.34,.12),(1.27,1.46,.12)]:
-        f.box(stone if z==.33 else ivory,x,y,z,r,r+.11,h)
-    lobe(0,.18,1.96,.53,.56,.67)
-    lobe(0,-.07,2.36,.43,.42,.65)
-    lobe(0,-.14,2.91,.53,.49,.53)
-    lobe(0,-.48,2.82,.33,.26,.17)
-    lobe(0,-.675,2.96,.17,.091,.085,stone)
-    for s in (-1,1):
-        lobe(.29*s,-.23,1.88,.145,.16,.47)
-        lobe(.29*s,-.39,1.51,.18,.25,.133)
-        lobe(.23*s,-.575,3.064,.09,.067,.072,'#928c83')
-        lobe(.37*s,-.25,3.27,.17,.145,.21)
-        for i in range(5):lobe(s*.47,.05,2.56+i*.16,.146,.18,.16,stone)
 
 def south(b,o):
     g=Frame(b,o,.325)

@@ -1,6 +1,7 @@
 """Administrative complex. Campus coordinates in metres. Sources in ADMIN9.md."""
 from math import pi,cos,sin,tau,sqrt
 from buildings import Frame
+from stone_lions import lion
 from hall8 import sector
 A='w279496276';B='w279496275';O=(621.456,499.877);T=.36
 BR='wall:#9e503f'; BR2='wall:#954333'; W='#e7e2d9'; C='#d2c9bb'; E='#f0eee5'; D='#413d3d'
@@ -299,18 +300,7 @@ def flanks(f):
     for i in range(20):f.box(D,-4.39+.462*i,-20.17,6.47,.043,.05,.71)
     f.box(D,0,-20.171,7.18,8.94,.075,.084)
     for s in (-1,1):
-        a=rot(f,s*5.45,-21.05)
-        for z,w,h in ((.078,.95,.16),(.232,.81,.41),(.64,.97,.16)):a.box('#dbcfba',0,0,z,w,w,h)
-        oval(a,W,0,.043,1.127,.34,.39,.468)
-        oval(a,W,0,-.128,1.698,.319,.31,.318)
-        oval(a,W,0,-.341,1.608,.22,.142,.155)
-        oval(a,'#b5ad9f',0,-.467,1.656,.087,.043,.056)
-        for t in (-1,1):
-            oval(a,W,t*.238,-.232,1.086,.098,.114,.337)
-            oval(a,W,t*.246,-.297,.836,.136,.165,.091)
-            oval(a,C,t*.288,.123,.99,.111,.229,.224)
-            oval(a,'#afa394',t*.131,-.407,1.799,.041,.019,.03)
-            for j in range(5):oval(a,C,t*(.314-.015*j),.069-.085*j,1.46+.112*j,.09,.093,.097,7)
+        lion(f,s*5.45,-21.05,scale=.56,base=.078)
         a=rot(f,s*7.52,-20.41)
         for z,r,h in ((.081,.71,.14),(.214,.54,.12),(.33,.79,.346),(.65,.86,.113)):a.post(W,0,0,z,h,r,20)
         a.post('#6d5349',0,0,.737,1.08,.087,7)

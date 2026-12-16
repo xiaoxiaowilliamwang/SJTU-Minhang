@@ -1,7 +1,9 @@
 import json,html
 from pathlib import Path
 from shapely.geometry import Polygon
+from site10 import active_buildings
 d=json.load(open('gis/campus.json'))
+d['buildings']=active_buildings(d['buildings'])
 s=['''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3000 2220" width="3000" height="2220"><rect width="100%" height="100%" fill="#faf8f1"/>
 <g font-family="Noto Sans CJK SC, sans-serif" fill="#183d41"><text x="118" y="112" font-size="52" font-weight="bold">上海交通大学　闵行校区</text><text x="120" y="162" font-size="24" letter-spacing="5">SJTU   /   MINHANG     +     31.025° N   121.430° E</text><text x="2820" y="132" font-size="32">↑ N</text>
 <g transform="translate(1200 1430) scale(1 -1)" stroke-linejoin="round" stroke-linecap="round">''']

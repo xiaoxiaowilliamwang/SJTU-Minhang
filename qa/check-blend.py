@@ -4,7 +4,7 @@ from pathlib import Path
 import site10,closeups12,math
 from mathutils import Vector
 scene=bpy.context.scene
-features=json.loads(Path('gis/campus.json').read_text())['buildings']+site10.RECORDS
+features=site10.active_buildings(json.loads(Path('gis/campus.json').read_text())['buildings'])+site10.RECORDS
 byid={o.get('id'):o for o in scene.objects if o.get('id')}
 results={'blender':bpy.app.version_string,'meshes':len(bpy.data.meshes),'cameras':len(bpy.data.cameras),'scale':scene.unit_settings.scale_length,'objects':len(scene.objects),'buildings_with_id':len(byid),'missing_buildings':[x['id'] for x in features if x['id'] not in byid],'nonempty_meshes':sum(len(m.polygons)>0 for m in bpy.data.meshes),'renderer':scene.render.engine}
 assert len(byid)==len(features) and results['cameras']==site10.FIRST+len(site10.VIEWS)+2+len(closeups12.VIEWS)

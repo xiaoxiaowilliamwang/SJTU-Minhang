@@ -41,7 +41,7 @@ def q(x):
 data=json.loads(Path('gis/campus.json').read_text())
 import site10
 site10.roads(data)
-B=data['buildings']; roads=data['roads']
+B=site10.active_buildings(data['buildings']); roads=data['roads']
 boundary=Polygon(data['boundary']).buffer(0)
 pg=[poly(f) for f in B]
 stats=dict(buildings=len(B),unique_ids=len(set(f['id'] for f in B)),named=sum(bool(f.get('name')) for f in B),area_km2=round(boundary.area/1e6,4),roads=len(roads),road_km=round(sum(LineString(f['points']).length for f in roads)/1000,4),walk=comp('walk'),bike=comp('bike'))

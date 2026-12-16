@@ -37,6 +37,9 @@ def base(d):
 def cache(kind):
  data=json.load(open('gis/campus.json'))
  import site10
+ # Retain the original no-planting areas for the seeded environment pass.
+ # This keeps cleared plots open and avoids moving unrelated trees and bikes.
+ if kind in ('base','buildings'):data['buildings']=site10.active_buildings(data['buildings'])
  if kind in ('environment','buildings'):site10.roads(data)
  if kind=='base':base(data)
  else:__import__(kind).generate(data,raw)

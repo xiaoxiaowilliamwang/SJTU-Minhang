@@ -204,6 +204,8 @@ if __name__=='__main__':
             d['site10Floors'].append([.052,a['points'],a.get('holes') or []])
     from welcome11 import world, CX, CY
     d['pois'].append(dict(id='welcome11',name='思源门花坛',aliases=['上海交通大学欢迎您','欢迎您','欢迎牌','菁菁堂广场','南洋南路花坛'],kind='square',positionEstimated=True,points=[world(CX,CY)[:2]],walkDoor=world(CX,99.61)[:2]))
+    import underpasses
+    underpasses.attach(d)
     g=compile_network(d)
     (ROOT/'gis/navigation.json').write_text(dump(g))
     (ROOT/'gis/building_routes.json').write_text(dump({b['id']:b['routeNodes'] for b in d['buildings']}))
@@ -213,4 +215,6 @@ if __name__=='__main__':
     viewpoints10.add(d)
     import closeups12
     closeups12.attach(d)
+    d['views10']['east15-16']=dict(place='w283749968',title='东15 与东16之间 · 俯瞰',
+        group='二餐北侧 东十五 东十六 东15和东16',pose=[119.35,57.8,2.783,-.36,1.08],altitude=21)
     (ROOT/'web/data.js').write_text('window.CAMPUS='+dump(d).replace('</','<\\/')+';\n')
