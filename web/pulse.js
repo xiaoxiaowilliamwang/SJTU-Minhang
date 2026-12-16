@@ -4,6 +4,8 @@
 window.createPulseGame=function({canvas,player,state,turn,enter}){
  const $=id=>document.getElementById(id),layer=$('pulse'),prop=$('blaster'),fire=$('pulseFire');
  const sound=window.createPulseSound(),soundKey='sjtu.pulse.sound';
+ const capacity=30,reloadSeconds=1.35,reloadBtn=$('pulseReload');
+ let ammo=capacity,reloadLeft=0;
  let model,leave,drag,audio=true,held,queued,focus,zoom,kick,flash,swap,cooldown;
  let lastX,lastY,lastYaw,lastPitch;
  try{audio=localStorage.getItem(soundKey)!=='off'}catch{}
@@ -12,6 +14,15 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
   $('pulseSound').title=audio?'关闭射击音效':'开启射击音效'
  }
  function resetInput(){held=queued=focus=false;drag=null}
+ function showAmmo(){
+  $('pulseAmmo').textContent=ammo;
+  $('reloadLabel').textContent=reloadLeft?'换弹中':'换弹';
+  reloadBtn.disabled=ammo===capacity||reloadLeft>0
+ }
+ function reload(){
+  if(!state.pulse||ammo===capacity||reloadLeft)return;
+  queued=false;reloadLeft=reloadSeconds;showAmmo()
+ }
  function open(){
   if(state.pulse)return;
   try{model??=window.createBlasters(prop)}
@@ -19,6 +30,8 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
   document.activeElement?.blur();leave=enter();resetInput();
   lastX=player.x;lastY=player.y;lastYaw=player.yaw;lastPitch=null;
   kick=flash=zoom=cooldown=0;swap=1;
+  reloadLeft=0;
+  if(ammo)showAmmo();else reload();
   syncSound();document.body.classList.add('shooting');layer.hidden=false
  }
  function close(){
@@ -29,7 +42,8 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
  function key(e){
   if(e.code==='KeyV'){if(!e.repeat)state.pulse?close():open();return true}
   if(!state.pulse)return false;
-  if(['Digit1','Digit2','Digit3','Digit4','KeyM','KeyG','KeyR','KeyP'].includes(e.code))close();
+  if(e.code==='KeyR'){if(!e.repeat)reload();return true}
+  if(['Digit1','Digit2','Digit3','Digit4','KeyM','KeyG','KeyP'].includes(e.code))close();
   if(e.code==='Escape')resetInput();
   return e.code==='KeyH'
  }
@@ -41,20 +55,27 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
   const move=Math.min(1,Math.hypot(cam.x-lastX,cam.y-lastY)/Math.max(.001,dt)/4);
   lastX=cam.x;lastY=cam.y;lastYaw=cam.yaw;lastPitch=cam.pitch;
   swap=Math.max(0,swap-dt*4.7);cooldown=Math.max(0,cooldown-dt);
-  zoom+=((focus?1:0)-zoom)*(1-Math.exp(-dt*15));
+  if(reloadLeft){
+   reloadLeft=Math.max(0,reloadLeft-dt);
+   if(!reloadLeft){ammo=capacity;showAmmo()}
+  }
+  zoom+=((focus&&!reloadLeft?1:0)-zoom)*(1-Math.exp(-dt*15));
   kick*=Math.exp(-dt*15);flash=Math.max(0,flash-dt*16);
   cam.pitch+=kick*.014;
   cam.fov*=1-.32*zoom;
-  if((held||queued)&&!cooldown){
+  if((held||queued)&&!cooldown&&!reloadLeft){
    queued=false;cooldown=.145;flash=kick=1;swap=0;
+   ammo--;
+   if(ammo)showAmmo();else reload();
    state.imprint=sound.hit;sound.shot()
   }
   $('reticle').style.transform='translate(-50%,-50%) scale('+(1+kick*.62-.32*zoom)+')';
-  model.draw({time:t/1000,dt,move,dx,dy,kick,flash,swap,zoom,night:state.time==='20:00'})
+  const lower=.72*Math.sin(Math.PI*reloadLeft/reloadSeconds);
+  model.draw({time:t/1000,dt,move,dx,dy,kick,flash,swap:Math.max(swap,lower),zoom,night:state.time==='20:00'})
  }
  function trigger(){
   if(audio)sound.enable(true);
-  held=queued=true
+  held=true;queued=!reloadLeft
  }
  function aim(x,y,gain){turn(x*gain*(1-.35*zoom),y*gain*(1-.35*zoom))}
  function down(e){
@@ -98,6 +119,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
  fire.onpointermove=move;
  fire.onlostpointercapture=e=>{held=false;up(e)};
  $('pulseBtn').onclick=open;$('pulseExit').onclick=close;
+ reloadBtn.onclick=reload;
  $('pulseSound').onclick=()=>{
   audio=!audio;syncSound();sound.enable(audio);
   try{localStorage.setItem(soundKey,audio?'on':'off')}catch{}

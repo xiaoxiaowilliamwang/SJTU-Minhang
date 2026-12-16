@@ -1110,7 +1110,7 @@ window.addEventListener('keydown',e=>{
   e.preventDefault();nudge(['Minus','NumpadSubtract'].includes(e.code)||e.key==='-'?-1:1);return
  }
  if(/^(Key[WASD]|Arrow|Space|Escape)/.test(e.code))preview.cancel();
- let a={KeyP:()=>preview.toggle(),KeyG:openTour,Digit1:()=>change('walk'),Digit2:()=>change('bike'),Digit3:()=>change('fly'),Digit4:()=>change('car'),KeyM:openMap,KeyR:home,KeyH:()=>$('hud').hidden=!$('hud').hidden,KeyF:()=>$('full').click(),Space:jump,Escape:()=>{$('settings').hidden=true;pacePanel(false)}};
+ let a={KeyP:()=>preview.toggle(),KeyG:openTour,Digit1:()=>change('walk'),Digit2:()=>change('bike'),Digit3:()=>change('fly'),Digit4:()=>change('car'),KeyM:openMap,KeyH:()=>$('hud').hidden=!$('hud').hidden,KeyF:()=>$('full').click(),Space:jump,Escape:()=>{$('settings').hidden=true;pacePanel(false)}};
  if(e.code in a){e.preventDefault();if(!e.repeat)a[e.code]()}
  if(/^(Key[WASDQE]|Arrow|Shift|Space)/.test(e.code)){e.preventDefault();keys.add(e.code)}
 });

@@ -215,6 +215,9 @@ body.shooting #hud>*:not(.mobile):not(.credit),body.shooting .mobile>*:not(#move
 #pulse{position:fixed;inset:0;pointer-events:none}
 #pulse .panel{position:absolute;left:max(16px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));background:#142125ba;border-color:#ffffff42;color:white;padding:2px;pointer-events:auto}
 #pulse kbd{border-color:#ffffff6b}
+#pulseReload:disabled{color:inherit;cursor:default}
+#pulseAmmo{font:700 18px/1 system-ui;font-variant-numeric:tabular-nums;min-width:2ch;text-align:right}
+#reloadLabel{min-width:3em}
 #pulseSound[aria-pressed=true]{background:transparent}
 #pulseSound[aria-pressed=true] .off,#pulseSound[aria-pressed=false] .on{display:none}
 #reticle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:3px;height:3px;background:white;border-radius:50%;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000)}

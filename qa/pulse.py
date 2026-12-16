@@ -25,8 +25,15 @@ def desktop(p):
     key, el = p.keyboard.press, p.locator
     position = '[campus.state.player.x, campus.state.player.y]'
     start = p.evaluate(position)
+    ammo = el('#pulseAmmo')
+    key('r')
+    expect(el('#pulse')).to_be_visible()
+    expect(ammo).to_have_text('30')
+    assert p.evaluate(position) == start
     key('v')
     expect(el('#pulse')).to_be_hidden()
+    key('r')
+    assert p.evaluate(position) == start
     key('v')
     expect(el('#pulse')).to_be_visible()
     assert p.evaluate(position) == start
@@ -42,6 +49,15 @@ def desktop(p):
     p.wait_for_function('n => renderer.stats.marks > n', arg=count)
     assert p.evaluate("campus.state.mode === 'walk'")
     count = p.evaluate('renderer.stats.marks')
+    expect(ammo).to_have_text('29')
+    key('r')
+    expect(el('#reloadLabel')).to_have_text('换弹中')
+    key('r')
+    p.mouse.click(p.viewport_size['width'] / 2, p.viewport_size['height'] / 2)
+    expect(ammo).to_have_text('30', timeout=10000)
+    expect(el('#pulse')).to_be_visible()
+    assert p.evaluate(position) == start
+    assert p.evaluate('renderer.stats.marks') == count
     p.mouse.down()
     try:
         p.wait_for_function('n => renderer.stats.marks >= n + 2', arg=count)
@@ -66,6 +82,8 @@ def desktop(p):
         key(str(number))
         expect(el('#pulse')).to_be_hidden()
         p.wait_for_function('mode => campus.state.mode === mode', arg=mode)
+        key('r')
+        assert p.evaluate('campus.state.mode') == mode
         if mode != 'car':
             key('1')
             key('v')
@@ -75,6 +93,9 @@ def mobile(p):
     count = p.evaluate('renderer.stats.marks')
     p.locator('#pulseFire').tap()
     p.wait_for_function('n => renderer.stats.marks > n', arg=count)
+    p.locator('#pulseReload').tap()
+    expect(p.locator('#reloadLabel')).to_have_text('换弹中')
+    expect(p.locator('#pulseAmmo')).to_have_text('30', timeout=10000)
     p.locator('#pulseExit').tap()
     expect(p.locator('#pulse')).to_be_hidden()
     p.locator('#pulseBtn').tap()
