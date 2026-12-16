@@ -41,7 +41,18 @@
     <small>各模式单独记忆，自动跟随同步调速。</small>
   </section>
 </div>
-<div class="panel utilities"><button id="weather" aria-label="光照与天气" title="光照与天气"><svg><use id="weatherIcon" href="#i-sun"/></svg></button><button id="searchBtn" title="搜索地点 M"><svg><use href="#i-search"/></svg></button><button id="helpBtn" title="操作说明">?</button></div>
+<div class="panel utilities">
+  <button id="weather" aria-label="光照与天气" title="光照与天气"><svg><use id="weatherIcon" href="#i-sun"/></svg></button>
+  <button id="musicBtn" type="button" aria-label="背景音乐" aria-pressed="false" aria-keyshortcuts="B" title="开启背景音乐（B）">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 9h4l5-4v14l-5-4H3Z"/>
+      <path class="muted" d="m16 10 5 5m0-5-5 5"/>
+      <path class="waves" d="M16 9a4.5 4.5 0 0 1 0 6M19 6a9 9 0 0 1 0 12"/>
+    </svg>
+  </button>
+  <button id="searchBtn" title="搜索地点 M"><svg><use href="#i-search"/></svg></button>
+  <button id="helpBtn" title="操作说明">?</button>
+</div>
 </header>
 <section class="panel" id="settings" hidden>
 <h3>光照</h3><div id="times"></div>
@@ -87,12 +98,14 @@
 <dt>P</dt><dd>导航时自动跟随，移动即可接管</dd>
 <dt>G</dt><dd>搜索地标，按回车直达</dd>
 <dt>M / R</dt><dd>打开地图 / 回到思源湖南岸</dd>
+<dt>B</dt><dd>开启或关闭背景音乐，也可点击右上角的扬声器</dd>
 <dt>H / F</dt><dd>隐藏界面 / 切换全屏</dd>
 </dl>
 <p>本项目为校园模型预览。导航只沿已收录道路计算，终点为附近的路网节点。建筑高度、入口和景观存在估算，不能用于实地导航。</p>
 </dialog>
 <pre id="qa" hidden></pre>
 <div id="loading"><span id="message">正在准备闵行校区…</span></div>
+<audio id="bgm" src="lakeside.mp3" loop preload="none"></audio>
 <script src="data.js"></script>
 <script src="tiles.js"></script>
 <script src="render.js"></script>

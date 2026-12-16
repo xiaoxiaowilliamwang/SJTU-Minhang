@@ -1029,6 +1029,43 @@ $('paceReset').onclick=()=>setRate(defaults[state.mode]);
 $('slower').onclick=()=>nudge(-1);
 $('faster').onclick=()=>nudge(1);
 document.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>setRate(Number(b.dataset.rate)));
+const bgm=$('bgm'),musicBtn=$('musicBtn'),musicKey='sjtu.music';
+let musicOn=false,resumeOnShow=false;
+function setMusic(on){
+ musicOn=on;
+ musicBtn.setAttribute('aria-pressed',on);
+ musicBtn.title=on?'关闭背景音乐（B）':'开启背景音乐（B）';
+ if(!on)bgm.pause()
+}
+function playMusic(){
+ if(!musicOn||document.hidden||!bgm.paused)return;
+ if(bgm.error)bgm.load();
+ bgm.play().catch(err=>{
+  if(err.name==='AbortError'||!musicOn)return;
+  setMusic(false);
+  hint('背景音乐未能播放，请点击扬声器重试')
+ })
+}
+function toggleMusic(){
+ setMusic(!musicOn);
+ try{window.localStorage.setItem(musicKey,musicOn?'on':'off')}catch{}
+ playMusic()
+}
+musicBtn.onclick=e=>{
+ if(e.detail)musicBtn.blur(); // Keep Space available for jumping after a pointer click.
+ toggleMusic()
+};
+// Restore the preference now, but wait for a user gesture before playing.
+try{setMusic(window.localStorage.getItem(musicKey)==='on')}catch{}
+document.addEventListener('pointerup',e=>{
+ if(!musicBtn.contains(e.target))playMusic()
+});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){
+  resumeOnShow=!bgm.paused;
+  bgm.pause()
+ }else if(resumeOnShow)playMusic()
+});
 document.addEventListener('pointerdown',e=>{
  if(!e.target.closest('#settings,#weather'))$('settings').hidden=true;
  if(!e.target.closest('#pacePanel,#speedBtn'))pacePanel(false)
@@ -1039,6 +1076,9 @@ window.addEventListener('keydown',e=>{
  if(dialog.open||$('help').open){if(e.code==='KeyM'&&dialog.open&&e.target!==query&&!e.repeat){e.preventDefault();dialog.close()}return}
  if(e.target.tagName==='SELECT'&&e.code!=='KeyM')return;
  if(e.target===$('pace')&&/^Arrow|^Home|^End|^Page/.test(e.code))return;
+ if(e.target===musicBtn&&(e.code==='Space'||e.code==='Enter'))return;
+ if(e.code==='KeyB'){e.preventDefault();if(!e.repeat)toggleMusic();return}
+ playMusic();
  if(['Minus','Equal','NumpadSubtract','NumpadAdd'].includes(e.code)||e.key==='+'||e.key==='-'){
   e.preventDefault();nudge(['Minus','NumpadSubtract'].includes(e.code)||e.key==='-'?-1:1);return
  }
@@ -1047,7 +1087,7 @@ window.addEventListener('keydown',e=>{
  if(e.code in a){e.preventDefault();if(!e.repeat)a[e.code]()}
  if(/^(Key[WASDQE]|Arrow|Shift|Space)/.test(e.code)){e.preventDefault();keys.add(e.code)}
 });
-window.onkeyup=e=>keys.delete(e.code);window.onblur=stop;window.onresize=()=>{if(dialog.open)map.fit()};
+window.onkeyup=e=>{keys.delete(e.code)};window.onblur=stop;window.onresize=()=>{if(dialog.open)map.fit()};
 let drag;
 v.onpointerdown=e=>{preview.cancel();if(e.button===0&&!document.pointerLockElement){v.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,0]}};
 v.onpointermove=e=>{

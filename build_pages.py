@@ -55,6 +55,8 @@ decoder = offline[:offline.index(' const jobs=')]
 stream = (web / "stream.inc").read_text()
 renderer = renderer[:renderer.index(" window.tileData=")] + decoder + stream + renderer[renderer.index(" function pump()"):]
 html = (web / "index.html").read_text()
+music = emit("lakeside.mp3", (web / "lakeside.mp3").read_bytes())
+html = html.replace('"lakeside.mp3"', f'"{music}"')
 for name in ["style.css","data.js","tiles.js","render.js","app.js"]:
     contents = {"render.js":renderer, "tiles.js":manifest}.get(name) or (web / name).read_text()
     if name=="style.css":

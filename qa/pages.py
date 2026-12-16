@@ -37,10 +37,27 @@ with sync_playwright() as pw:
   p.wait_for_function("window.campus.loadedMs && renderer.stats.requested===0")
   print('Loaded',status(),flush=True)
   p.screenshot(path='build/pages-desktop.jpg',quality=86)
+  music=p.get_by_role('button',name='背景音乐')
+  assert music.get_attribute('aria-pressed')=='false'
+  assert p.locator('#bgm').evaluate('a=>a.paused && a.loop && a.preload==="none"')
+  music.click()
+  p.wait_for_function("document.getElementById('bgm').currentTime>0")
+  assert music.get_attribute('aria-pressed')=='true'
+  p.keyboard.press('b')
+  assert music.get_attribute('aria-pressed')=='false' and p.locator('#bgm').evaluate('a=>a.paused')
+  music.press('Space')
+  assert music.get_attribute('aria-pressed')=='true'
+  music.press('Enter')
+  assert music.get_attribute('aria-pressed')=='false'
   for mode,key in [('bike','2'),('fly','3'),('car','4'),('walk','1')]:
    p.keyboard.press(key)
    p.wait_for_function('m=>campus.state.mode===m',arg=mode,timeout=7000)
   p.set_viewport_size({'width':390,'height':844})
+  music.click()
+  p.wait_for_function("!document.getElementById('bgm').paused")
+  music.click()
+  assert p.locator('#bgm').evaluate('a=>a.paused')
+  print('Music button and keyboard OK',flush=True)
   p.keyboard.press('g')
   p.locator('#viewQuery').fill('三餐')
   p.locator('#viewQuery').press('Enter')

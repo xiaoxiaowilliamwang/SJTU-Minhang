@@ -9,6 +9,12 @@
 - M 打开或收起地图。搜索后点击结果，选择“传送至附近”或“开始导航”。箭头指向下一个路网节点。路程估计包含当前位置到起点节点的直线距离，接驳虚线只示意方向，后续沿收录道路计算。终点为附近道路节点，不含最后一段入楼路线。改变模式会重规划。预计时间随速度设置更新。
 - 地图北向向上，带动态比例尺。蓝箭头为本人，主地图及小地图上路线为红线，场景中为青色。所有导航限模型内使用。
 
+## 背景音乐
+
+点击右上角的扬声器或按 **B**，开启或关闭循环播放的《湖畔慢行》。首次进入默认静音。浏览器允许本地存储时会记住开关状态。上次开启了音乐的话，再次进入后点击场景或按移动键即可播放。切到其他标签页会暂停，回来后继续。
+
+网页版首次开启音乐时才加载音频。用 `bundle.py` 构建的离线版已将音乐嵌入 HTML。
+
 ## 速度设置
 
 点击顶部速度表，拖动滑块或选预设。也可用键盘减号、加号或等号。步行、骑行、飞行的倍率范围为 0.25 至 3，滑块步进 0.05，快捷键每次调整 0.25。飞行速度还随高度改变。汽车按每小时公里数直接设置，步进 1，最高 30。顶栏显示设定上限，底栏显示当前车速和前进 D 或倒车 R。下调上限立即生效。普通驾驶与自动跟随使用同一限速。
@@ -27,7 +33,7 @@
 
 ## 静态部署
 
-将 web 作为静态输出目录，无构建步骤。可用 [Cloudflare Pages 的 Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) 上传 web 内容，确保部署根目录含 index.html、style.css、data.js、tiles.js、render.js、app.js 和 tiles/。也可在项目根目录先运行 `npx wrangler login` 和 `npx wrangler pages project create` 创建项目，随后运行 `npx wrangler pages deploy web`。公开部署前复核来源许可、署名与发布合规性。此工程没有执行公开发布。
+将 web 作为静态输出目录，无构建步骤。可用 [Cloudflare Pages 的 Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) 上传 web 内容，确保部署根目录含 index.html、style.css、data.js、tiles.js、render.js、app.js、lakeside.mp3 和 tiles/。也可在项目根目录先运行 `npx wrangler login` 和 `npx wrangler pages project create` 创建项目，随后运行 `npx wrangler pages deploy web`。公开部署前复核来源许可、署名与发布合规性。此工程没有执行公开发布。
 
 ## 重新生成与接入
 

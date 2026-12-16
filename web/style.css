@@ -16,6 +16,7 @@ small{display:block;color:#5f7072;font-weight:450}
 .modes button{padding-inline:16px}
 button[aria-pressed=true],button.primary{background:#213f42;color:white}
 .utilities button{padding-inline:10px}#helpBtn{font-size:17px;width:35px;border-left:1px solid #ccd5cf;border-radius:0 9px 9px 0}
+#musicBtn[aria-pressed=false] .waves,#musicBtn[aria-pressed=true] .muted{display:none}
 #settings{position:absolute;z-index:4;display:block;top:60px;right:0;padding:17px;background:#fffef9}
 h2,h3{margin:0}h2{font-size:20px}h3{font-size:14px}
 #times{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 16px}
@@ -170,7 +171,7 @@ main .credit{bottom:8px;left:10px;color:#384f4c;text-shadow:0 1px 2px white}
  #tourBtn kbd{display:none}
 }
 @media(max-width:670px){
- #speedBtn{position:absolute;top:-55px;right:116px;min-width:85px;height:44px;gap:5px;padding:0 8px;font-size:13px;border-radius:13px;border:1px solid #ffffffcc;background:#fffef9f5;box-shadow:0 4px 15px #0b212721}
+ #speedBtn{position:absolute;top:-55px;right:calc(144px + clamp(4px,1.5vw,10px));min-width:85px;height:44px;gap:5px;padding:0 8px;font-size:13px;border-radius:13px;border:1px solid #ffffffcc;background:#fffef9f5;box-shadow:0 4px 15px #0b212721}
  #speedBtn:before{display:none}
  #speedBtn svg{width:18px}
  #pacePanel{top:calc(100% + 8px);max-height:calc(100dvh - 135px);overflow:auto}
@@ -180,7 +181,7 @@ main .credit{bottom:8px;left:10px;color:#384f4c;text-shadow:0 1px 2px white}
 }
 @media(max-width:368px){
  .modes [data-mode]{flex-direction:column;padding-inline:9px;gap:0;font-size:11px;height:42px}
- #speedBtn{min-width:76px;right:113px;gap:3px;padding:0 5px;font-size:12px}
+ #speedBtn{min-width:76px;gap:3px;padding:0 5px;font-size:12px}
  #tourBtn{font-size:12px;gap:4px;padding:0 7px}
  #mobileSpeed{bottom:8px;padding:5px 7px;font-size:11px}
 }
@@ -193,11 +194,11 @@ main .credit{bottom:8px;left:10px;color:#384f4c;text-shadow:0 1px 2px white}
 #pacePanel button:disabled{color:#7a8d89;cursor:default}
 #speedBtn[aria-expanded=true] .caret{margin-top:3px}
 @media(max-width:670px){
- #speedBtn{right:calc(110px + clamp(4px,1.5vw,10px))}
  #speedBtn .caret{display:none}
  #speedBtn[aria-expanded=true]{background:#e8f4ec}
 }
 @media(max-width:340px){
+ #tourBtn svg{display:none}
  #speedBtn{font-size:11px;min-width:70px}
  #mobileSpeed{bottom:2px;line-height:16px}
 }
