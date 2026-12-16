@@ -53,13 +53,27 @@ def test(a, other):
     print('Two browsers connected', flush=True)
     a.keyboard.press('l')
     expect(a.locator('#roster div')).to_have_count(2)
+    assert '♥' not in a.locator('#roster').inner_text()
+    for p in (a,b):
+        expect(p.locator('#vitals')).to_be_hidden()
+        assert p.evaluate('renderer.stats.healthBars')==0
     capture(a, 'roster')
     a.locator('#playRoom').click()
+    b.keyboard.down('w')
+    try:
+        a.wait_for_function('campus.state.room.others.get(1).stride>.10',timeout=7000)
+    finally:
+        b.keyboard.up('w')
+    a.wait_for_timeout(350)
+    capture(a, 'walk')
     for key, mode in [('2','bike'),('4','car'),('3','fly'),('1','walk')]:
         b.keyboard.press(key)
         a.wait_for_function('m => campus.state.room.others.get(1)?.mode===m',arg=mode,timeout=8000)
     a.keyboard.press('v')
     a.wait_for_timeout(500)
+    expect(a.locator('#vitals')).to_be_visible()
+    assert a.evaluate('renderer.stats.healthBars')==0
+    expect(b.locator('#vitals')).to_be_hidden()
     a.mouse.click(540,330)
     a.wait_for_timeout(550)
     assert b.evaluate('campus.state.hp')==100
@@ -73,6 +87,7 @@ def test(a, other):
             campus.turn(angle-p.yaw,c.pitch+.09);
         }""")
     a.wait_for_timeout(450)
+    a.wait_for_function('renderer.stats.healthBars===1')
     capture(a, 'visitors')
     for sender, target, hp in [(b,a,75),(a,b,75),(a,b,50),(a,b,25),(a,b,0)]:
         sender.mouse.click(540,330)
@@ -80,6 +95,15 @@ def test(a, other):
         sender.wait_for_function('hp=>[...campus.state.room.others.values()][0].hp===hp',arg=hp,timeout=4800)
         if hp==50:
             capture(a, 'tag')
+            b.keyboard.press('v')
+            expect(b.locator('#vitals')).to_be_hidden()
+            a.wait_for_function('renderer.stats.healthBars===0')
+            assert b.evaluate('renderer.stats.healthBars')==0
+            expect(b.locator('#roomNotice')).to_be_hidden()
+            capture(b, 'holstered')
+            b.keyboard.press('v')
+            expect(b.locator('#hpNumber')).to_have_text('50')
+            a.wait_for_function('renderer.stats.healthBars===1')
         sender.wait_for_timeout(230)
     b.wait_for_function('campus.state.hp===100',timeout=6000)
     a.wait_for_function('campus.state.room.others.get(1)?.safe')

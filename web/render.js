@@ -8,6 +8,15 @@ uniform vec3 eye, rightV, upV, frontV, sun, duskTint;
 uniform vec2 proj;
 uniform mat4 lightMatrix;
 uniform float tick, night, amber, rain, quality;
+uniform float competition;
+vec3 grade(vec3 c){
+ if(competition==0.)return c;
+ float y=dot(c,vec3(.24,.68,.08));
+ float daylight=1.-night;
+ vec3 colorBias=mix(vec3(-.008,.008,.021),vec3(.054,.027,-.012),smoothstep(.19,.8,y));
+ vec3 crisp=(mix(vec3(y),c,.89)-.36)*1.14+.382+colorBias;
+ return clamp(mix(c,crisp,.31+.69*daylight),0.,1.);
+}
 `;
 const atmosphere=`
 float hash(vec2 p){
@@ -51,7 +60,7 @@ void main(){
  float a=smoothstep(.48,.73,n)*smoothstep(.015,.19,d.z);
  c=mix(c,mix(vec3(1.,.98,.96),vec3(.73,.75,.77),rain),a*.49*(1.-night));
  }
- color=vec4(film(c),1);
+ color=vec4(grade(film(c)),1);
 }`;
 const vertex=base+`
 layout(location=0) in vec3 pos;
@@ -61,14 +70,19 @@ vec3 rotation(vec3 v){return vec3(mat2(axis,vec2(-axis.y,axis.x))*v.xy,v.z);}
 vec3 place(vec3 v){return pose.xyz+rotation(v)*pose.w;}
 layout(location=1) in vec3 norm;
 layout(location=2) in vec4 albedo;
+layout(location=5) in vec3 stepLeft;
+layout(location=6) in vec3 stepRight;
+uniform float gait;
 // Only the separately drawn driver uses these controls. Parked instances of
 // the very same sedan keep their original hubs, orientations and lights.
 uniform vec4 drive; // wheel phase, steer, brake, direction (+1/-1, 0 off)
-out vec3 pt, normal, tint;
+out vec3 pt, normal, tint, objectPos;
 flat out int kind;
 mat2 turn(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 void main(){
  vec3 p=pos,n=norm;
+ if(gait!=0.)p=mix(pos,gait<0.?stepLeft:stepRight,abs(gait));
+ objectPos=pos;
  tint=albedo.rgb;
  kind=int(albedo.a*255.+.5);
  if(drive.w!=0.){
@@ -275,7 +289,34 @@ void panelGrain(vec3 pt, vec3 n, float dist2, sampler2D grain, inout vec3 al){
  variation+=.065*leak+.105*drip.b+.048*drip.g-.16*joint-.12*base;
  al*=1.+(1.-smoothstep(60.,625.,dist2))*variation;
 }`;
-const fragment=base+atmosphere+glazing+plazaStone+concrete+`
+const apparel=`
+in vec3 objectPos;
+vec3 outfit(int material,vec3 c,vec3 N,vec3 V,float vis){
+ vec2 uv=objectPos.xz+objectPos.y*vec2(.67,.39);
+ float rim=1.-clamp(dot(N,V),0.,1.);
+ float edge=rim*rim;
+ float day=1.-night*.72;
+ vec3 refl=reflect(-V,N);
+ vec3 light=vec3(.72,.87,1.);
+ float spec=max(0.,dot(refl,sun));
+ if(material==33){
+  float glint=smoothstep(-.14,.28,refl.z);
+  return (mix(vec3(.048,.079,.093),vec3(.39,.58,.65),glint)+
+   .19*light*edge+pow(spec,22.)*vis)*day;
+ }
+ float grain=noise(floor(uv*310.))-.5;
+ if(material==31){
+  float patches=noise(uv*13.)+.48*noise(uv*36.)+.25*noise(uv*71.);
+  float dye=.83+.16*smoothstep(.62,.68,patches)+.16*smoothstep(.99,1.06,patches);
+  float crease=noise(uv*vec2(19.,72.)+noise(uv*15.)*3.);
+  c*=dye*(.91+crease*.18+grain*.15);
+  c+=day*light*(.098*edge+.043*pow(spec,7.)*vis);
+ }else{
+  c+=day*light*(.078*edge+.16*pow(spec,26.)*vis+.02*grain);
+ }
+ return c*(.88+.12*smoothstep(.05,.67,objectPos.z))+light*.013*day;
+}`;
+const fragment=base+atmosphere+glazing+plazaStone+concrete+apparel+`
 in vec3 pt, normal, tint;
 flat in int kind;
 uniform highp sampler2DShadow shadow;
@@ -429,16 +470,17 @@ void main(){
  }
  if(kind==4)c=mix(c,vec3(1.7,1.13,.53),night+rain*.24);
  if(kind==15)c=tint;
+ if(kind>=31&&kind<=33)c=outfit(kind,c,N,V,vis);
  if(kind==5||kind==7||kind==14)c=roadLight(c,pt);
  float haze=1.-exp(-dst*(.00048+rain*.00144)*mix(1.,.3,smoothstep(30.,800.,eye.z)));
  c=mix(c,horizon(),haze);
  if(kind==8)c=vec3(.11,.87,.91);
- color=vec4(film(c),1.);
+ color=vec4(grade(film(c)),1.);
 }`;
 
 // Low quality omits the planar reflection pass. Avoiding discard lets the
 // driver reject hidden fragments before running the water/material code.
-const compactF=base+atmosphere+glazing+plazaStone+concrete+`
+const compactF=base+atmosphere+glazing+plazaStone+concrete+apparel+`
 in vec3 pt,normal,tint;
 flat in int kind;
 uniform highp sampler2DShadow shadow;
@@ -498,10 +540,11 @@ void main(){
  if(kind>=9 && kind<=12)c=coated(kind,pt,normalize(n),v,al,c,lit,nearFade,tex.g);
  if(kind==4)c=mix(c,vec3(1.,.86,.47),night+.22*rain);
  if(kind==15)c=tint;
+ if(kind>=31&&kind<=33)c=outfit(kind,c,normalize(n),v,lit);
  if(kind==5||kind==7||kind==14)c=roadLight(c,pt);
  if(kind==8)c=vec3(.11,.87,.91);
  float fog=1.-exp(-sqrt(d2)*(.00048+rain*.00144)*mix(1.,.3,smoothstep(30.,800.,eye.z)));
- color=vec4(mix(c,horizon(),fog),1.);
+ color=vec4(grade(mix(c,horizon(),fog)),1.);
 }`;
 // Render the full, source-derived meshes into four elevation views once.
 // Texture rows are species / variant pairs. A card keeps the original pivot and size.
@@ -550,7 +593,7 @@ out vec4 color;
 void main(){
  vec4 a=texture(trees,uv);
  if(a.a<.33)discard;
- color=vec4(mix(a.rgb*shade/a.a,air,fog),1.);
+ color=vec4(grade(mix(a.rgb*shade/a.a,air,fog)),1.);
 }`;
 const weatherV=base+`
 out float alpha;
@@ -593,54 +636,6 @@ class Mesh {
   });return new Uint8Array(buf)
  }
 }
-// Compact, reusable poses for the visitors in a friends room.
-function visitor(color,step,riding,active){
- const m=new Mesh(),coat=color.match(/\w\w/g).map(n=>parseInt(n,16));
- const ink=[34,41,55],skin=[235,173,126],shoes=[248,244,226],jeans=[43,65,90];
- function round(x,y,z,a,b,c,rgb){
-  const pt=(i,j)=>{
-   const u=i*Math.PI/5,v=j*Math.PI/6;
-   return [x+a*cos(u)*sin(v),y+b*sin(u)*sin(v),z+c*cos(v)]
-  };
-  for(let i=0;i<10;i++)for(let j=0;j<6;j++){
-   if(j)m.face(pt(i,j),pt(i,j+1),pt(i+1,j),rgb);
-   if(j<5)m.face(pt(i+1,j),pt(i,j+1),pt(i+1,j+1),rgb)
-  }
- }
- const pelvis=riding?[0,-.19,1]:[0,0,.85+.035*Math.abs(step)];
- const [,y,z]=pelvis,lean=riding?.21:0;
- const neck=y+lean;
- for(const s of [-1,1]){
-  const swing=step*s;
-  const hip=[s*.112,y,z],knee=[s*.128,riding?.17:.035+.17*swing,z-.39];
-  const ankle=[s*.139,riding?.02:.30*swing,riding?.4:.1+.11*Math.max(0,-swing)];
-  m.tube(hip,knee,.108,jeans,9);m.tube(knee,ankle,.085,jeans,9);
-  round(...knee,.096,.096,.096,jeans);
-  round(ankle[0],ankle[1]+.044,ankle[2]-.02,.093,.161,.078,shoes);
-  const shoulder=[s*.228,neck,z+.427];
-  const elbow=[s*.306,neck+(riding?.11:active?.14:-.09-.095*swing),z+.147];
-  const hand=riding?[s*.26,.28,1.09]:active?[s*.135,neck+.35,z+.302]:[s*.285,.025-.212*swing,z-.08];
-  m.tube(shoulder,elbow,.092,coat,9);m.tube(elbow,hand,.075,coat,8);
-  round(...shoulder,.094,.104,.102,coat);round(...hand,.077,.086,.08,skin);
-  m.tube([s*.12,neck+.12,z+.47],[s*.127,y+.137,z+.16],.023,ink);
- }
- round(0,y,z,.23,.142,.13,jeans);
- round(0,y+lean*.55,z+.26,.257,.173,.343,coat);
- round(0,neck-.164,z+.287,.194,.112,.256,ink);
- round(0,neck-.241,z+.22,.165,.062,.129,jeans);
- round(0,neck,z+.546,.236,.189,.103,coat);
- round(0,neck,z+.745,.217,.208,.218,skin);
- round(0,neck-.05,z+.828,.232,.211,.186,ink);
- for(const s of [-1,1]){
-  round(s*.081,neck+.193,z+.747,.019,.017,.033,ink);
-  round(s*.208,neck+.019,z+.73,.037,.04,.058,skin)
- }
- round(0,neck,z+.91,.246,.241,.136,coat);
- round(0,neck+.178,z+.89,.216,.2,.026,coat);
- if(active)round(0,neck,z+.291,.065,.371,.073,ink);
- return m.bytes()
-}
-
 function bicycle(){
  let m=new Mesh(),dark=[32,40,49],silver=[176,188,190],orange=[243,129,42];
  for(let y of [-.55,.55]){
@@ -731,7 +726,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
   }
   return {bytes:new Uint8Array(out.buffer),counts:start}
  }
- function upload(bytes,instanced=false){
+ function upload(bytes,instanced=false,keepOrder=false){
   let radius=0,pivot=0,counts;
   if(instanced){
    let p=new Float32Array(bytes.buffer,bytes.byteOffset,bytes.length/4),lo=Infinity,hi=-Infinity;
@@ -739,7 +734,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    pivot=(lo+hi)*.5;
    for(let i=0;i<p.length;i+=5)radius=Math.max(radius,p[i]**2+p[i+1]**2+(p[i+2]-pivot)**2);
    radius=Math.sqrt(radius)*1.07
-  }else if(bytes.byteLength>=600){({bytes,counts}=lodBands(bytes))}
+  }else if(!keepOrder&&bytes.byteLength>=600){({bytes,counts}=lodBands(bytes))}
 
   let vao=g.createVertexArray(),vbo=g.createBuffer();
   g.bindVertexArray(vao);g.bindBuffer(B,vbo);g.bufferData(B,bytes,g.STATIC_DRAW);
@@ -943,8 +938,55 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
  g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);
  let key='',lightMatrix,center=[0,0],lastPath='',route,scale=1,timing=[],requested=0;
  const stats={failed,marks:0};
- let impacts,bar;
+ let impacts,bar,footprint;
  const visitors=new Map;
+ // The same topology is shared by the three gait poses. Only the XYZ
+ // channels vary, so no per-frame mesh allocation is needed while walking.
+ function visitorMesh(r,riding,gait,color){
+  const key=[r.id,riding,r.play].join();
+  const pose=step=>window.makeVisitor(Mesh,color,step,riding,r.play,r.id);
+  if(!visitors.has(key))visitors.set(key,upload(pose(0),false,true));
+  const model=visitors.get(key);
+  if(gait&&!model.steps){
+   model.steps=[];g.bindVertexArray(model.vao);
+   for(const side of [-1,1]){
+    const bytes=pose(side),source=new Float32Array(bytes.buffer);
+    const xyz=new Float32Array(model.count*3);
+    for(let i=0;i<model.count;i++){
+     xyz[3*i]=source[5*i];xyz[3*i+1]=source[5*i+1];xyz[3*i+2]=source[5*i+2]
+    }
+    const buffer=g.createBuffer(),index=side<0?5:6;
+    model.steps.push(buffer);g.bindBuffer(B,buffer);g.bufferData(B,xyz,g.STATIC_DRAW);
+    g.enableVertexAttribArray(index);g.vertexAttribPointer(index,3,g.FLOAT,false,0,0)
+   }
+   g.bindVertexArray(null)
+  }
+  return model
+ }
+ // Dynamic contact shadows are independent of the cached campus shadow map.
+ function shadowPatch(){
+  return program(base+`
+   uniform vec3 origin;
+   out vec2 offset;
+   void main(){
+    offset=(vec2(gl_VertexID&1,gl_VertexID>>1)-.5)*5.;
+    vec3 d=origin+vec3(offset,0.)-eye;
+    float z=dot(d,frontV);
+    gl_Position=vec4(dot(d,rightV)/proj.x,dot(d,upV)/proj.y,z-2.*nearClip,z);
+   }`,base+`
+   in vec2 offset;
+   uniform vec2 feet;
+   out vec4 col;
+   void main(){
+    vec2 end=-sun.xy*min(2.,1.55/max(sun.z,.15));
+    float t=clamp(dot(offset,end)/max(.001,dot(end,end)),0.,1.);
+    float spread=mix(.14,.31,smoothstep(.03,.42,t));
+    float projected=1.-smoothstep(spread*.55,spread+.14,length(offset-t*end));
+    float contact=min(length(offset-feet),length(offset+feet));
+    float shade=.46*(1.-smoothstep(.045,.28,contact))+.16*(1.-smoothstep(.1,.65,length(offset)));
+    col=vec4(.032,.055,.092,min(.7,shade+.32*projected*(1.-night)*(1.-rain)));
+   }`)
+ }
  function healthBar(){
   // Screen-sized quads still respect the campus depth buffer.
   return program(base+`
@@ -1045,6 +1087,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    const vec=(name,v)=>{if(u[name])g.uniform3f(u[name],v[0],v[1],flip?(name==='eye'?2*mirrorPlane:0)-v[2]:v[2])};
    vec('eye',eye);vec('frontV',front);vec('rightV',right);vec('upV',up);
    if(u.sun)g.uniform3fv(u.sun,sun);
+   if(u.competition)g.uniform1f(u.competition,+!!state.pulse);
    if(u.proj)g.uniform2f(u.proj,fx,fy);
    if(u.lightMatrix)g.uniformMatrix4fv(u.lightMatrix,false,lightMatrix);
    for(let [k,v] of Object.entries({tick:state.elapsed||0,quality:q,amber,night,rain:+!!rain,nearClip:Math.max(.12,Math.min(12,(z-85)*.03))}))if(u[k])g.uniform1f(u[k],v);
@@ -1067,6 +1110,13 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    }
   }
   const friends=[];
+  if(visitors.size&&!state.room?.others.size){
+   for(const model of visitors.values()){
+    for(const buffer of model.steps||[])g.deleteBuffer(buffer);
+    model.dispose()
+   }
+   visitors.clear()
+  }
   if(state.room)for(const r of state.room.others.values()){
    if(hypot(r.x-x,r.y-y,r.z-z)<150&&visible(r.x,r.y,r.z+1,3))friends.push(r)
   }
@@ -1086,11 +1136,12 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
     g.vertexAttrib2f(4,cos(r.yaw),-sin(r.yaw));
     g.vertexAttrib4f(3,r.x,r.y,r.z+.04,1);
     if(riding)draw(bike);
-    const step=r.mode==='walk'?Math.round(sin(r.step)*r.stride*3):0;
-    const key=[r.id,step,riding,r.play].join();
-    if(!visitors.has(key))visitors.set(key,upload(visitor(state.room.colors[r.id],step/3,riding,r.play)));
-    g.vertexAttrib4f(3,r.x,r.y,r.z+.02,r.hp?1:.55);
-    draw(visitors.get(key))
+    const step=r.mode==='walk'&&r.stride>.015?sin(r.step)*r.stride:0;
+    const u=(picker||(q===0?compact:main)).u;
+    if(step)g.uniform1f(u.gait,step);
+    g.vertexAttrib4f(3,r.x,r.y,r.z+.004,r.hp?1:.55);
+    draw(visitorMesh(r,riding,step,state.room.colors[r.id]));
+    if(step)g.uniform1f(u.gait,0);
    }
    if(picker)g.uniform1i(picker.u.visitorId,0)
   }
@@ -1216,13 +1267,28 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
   }
   impacts?.draw(uniforms);
   if(friends.length){
+   footprint??=shadowPatch();uniforms(footprint,false);g.bindVertexArray(null);
+   g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);
+   for(const r of friends){
+    if(r.mode==='fly'||r.mode==='car'||hypot(x-r.x,y-r.y)>52)continue;
+    const X=r.play?.197:.125,Y=(r.play?-.146:0)+.30*sin(r.step)*r.stride;
+    g.uniform3f(footprint.u.origin,r.x,r.y,r.z+.018);
+    g.uniform2f(footprint.u.feet,X*cos(r.yaw)+Y*sin(r.yaw),Y*cos(r.yaw)-X*sin(r.yaw));
+    g.drawArrays(g.TRIANGLE_STRIP,0,4)
+   }
+   g.depthMask(true);g.disable(g.BLEND)
+  }
+  stats.healthBars=0;
+  if(state.pulse&&friends.length){
    bar??=healthBar();uniforms(bar,false);g.bindVertexArray(null);
    for(const r of friends){
+    if(!r.play)continue;
     const d=hypot(r.x-x,r.y-y,r.z-z);
     if(d>55)continue;
+    stats.healthBars++;
     const width=Math.max(32,Math.min(86,470/d));
     g.uniform2f(bar.u.size,2*width/canvas.clientWidth,16/canvas.clientHeight);
-    g.uniform3f(bar.u.anchor,r.x,r.y,r.z+(!r.hp?1.27:r.mode==='bike'?2.37:2.16));
+    g.uniform3f(bar.u.anchor,r.x,r.y,r.z+(!r.hp?1.24:2.02));
     g.uniform3f(bar.u.health,r.hp/100,+r.safe,+r.play);
     g.drawArrays(g.TRIANGLE_STRIP,0,4)
    }

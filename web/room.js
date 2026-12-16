@@ -32,14 +32,15 @@ window.createRoom=function({state,stop,meet}){
   $('liveCode').textContent=code;
   $('leaveRoom').textContent=host?'解散房间':'离开房间';
   const list=[...members.values()].sort((a,b)=>a.id-b.id);
-  const key=JSON.stringify(list.map(p=>[p.id,p.mode,p.play,p.hp,p.safe]));
+  const key=JSON.stringify([state.pulse,...list.map(p=>[p.id,p.mode,p.play,p.hp,p.safe])]);
   if(key===rosterKey)return;
   rosterKey=key;
   $('roster').replaceChildren(...list.map(p=>{
    const row=document.createElement('div'),dot=document.createElement('i'),status=document.createElement('b');
    dot.style.background=colors[p.id];
    row.append(dot,(p.id?'玩家 '+(p.id+1):'房主')+(me===p.id?'（我）':''),status);
-   status.textContent=(p.hp===0?'恢复中':p.safe?'保护中':p.play?'射击':modes[p.mode])+'　♥ '+p.hp;
+   status.textContent=state.pulse&&p.play?
+    (p.hp===0?'恢复中':p.safe?'保护中':'射击')+'　♥ '+p.hp:p.play?'射击':modes[p.mode];
    return row
   }))
  }
@@ -211,7 +212,7 @@ window.createRoom=function({state,stop,meet}){
   const key=[hp,safe,me,state.pulse].join();
   if(key===hudKey)return;
   hudKey=key;
-  $('vitals').hidden=!state.pulse&&me<0;
+  $('vitals').hidden=!state.pulse;
   $('hpNumber').textContent=hp;$('hpFill').style.width=hp+'%';
   $('hpNote').textContent=!hp?'恢复中':safe?'保护中':'';
   $('vitals').style.setProperty('--life',hp<=25?'#ff7266':hp<=50?'#ffc15a':'#64e5ad')
