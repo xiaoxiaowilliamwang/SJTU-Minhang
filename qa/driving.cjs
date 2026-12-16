@@ -56,7 +56,8 @@ for(const selected of [1,5,17,30,91]){
 origin();setRate(30);
 const roads=getRoads(),heading=player.yaw;
 assert.ok(roads.lanes.length>6000);
-assert.equal(roads.floor(317.005,-175.319,.3538),-1,'East Upper forecourt');
+assert.equal(roads.floor(317.005,-175.319,.3538),-1,'keep car routing off the forecourt');
+assert.ok(roads.ground(317.005,-175.319,.3538)>=0,'free drive on the East Upper forecourt');
 const byId=new Map(d.roads.map(r=>[r.id,r]));
 for(const [a,b,forward,backward,id] of d.navigation.links){
  if(!((forward|backward)&4))continue;
@@ -75,10 +76,36 @@ hold(.7,'KeyS');assert.ok(drive.speed<0&&drive.distance<odometer);
 hold(.6,'Space');assert.equal(drive.speed,0);
 hold(.82,'KeyW','KeyD');assert.ok(drive.steer>0&&player.yaw>heading);
 hold(.5,'KeyW');assert.equal(drive.steer,0);
-setRate(30);hold(6,'KeyW','KeyD');assert.equal(drive.speed,0,'car must stop at the edge of the road');
-assert.ok(roads.floor(...pos(),player.yaw)>=0);
+setRate(30);hold(6,'KeyW','KeyD');
+assert.ok(roads.ground(...pos(),player.yaw)>=0);
 change('bike');assert.equal(drive.speed,0);assert.equal(drive.steer,0);
 assert.equal(rates.bike,1);assert.equal(rates.car,30);
+for(const mode of ['car','bike']){
+ origin();player.yaw=0;change(mode);
+ const start=pos();
+ assert.ok(roads.paved(...start));
+ hold(3,'KeyW');
+ assert.ok(dist(start,pos())>10&&!roads.paved(...pos()),mode+' must cross the road edge');
+ change('walk');Object.assign(player,{x:-400,y:-420,yaw:0});
+ change(mode);
+ assert.equal(dist(pos(),[-400,-420]),0,mode+' must start in place on grass');
+ hold(3,'KeyW');
+ assert.ok(player.y>-410,mode+' must move freely on grass');
+ hold(1,'Space');
+ const stop=pos();
+ hold(1,'KeyS');
+ assert.ok(player.y<stop[1]-.5,mode+' can back out');
+ if(mode==='bike'){
+  hold(1,'Space');const before=pos();
+  hold(1,'KeyD');assert.ok(player.yaw>1&&dist(before,pos())===0,'turn a stopped bike')
+ }
+ change('walk');Object.assign(player,{x:-448,y:-371,yaw:.081});
+ change(mode);hold(3,'KeyW');
+ assert.ok(player.y<-366&&collision.floor(...pos())>=0,mode+' must stop at the lake')
+}
+assert.equal(roads.ground(-448,-295,0),-1,'lake');
+assert.equal(roads.ground(-421.09,-411.341,0),-1,'eagle monument');
+assert.equal(roads.ground(10000,10000,0),-1,'outside world');
 let passed=0;
 for(const id of sample){
  origin();setRate(6);

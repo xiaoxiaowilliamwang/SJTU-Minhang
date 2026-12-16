@@ -387,8 +387,7 @@ function pacePanel(show){
  if(show){$('settings').hidden=true;motionLabel()}
 }
 const arc=a=>atan2(sin(a),cos(a));
-// Map the sedan onto the road graph only when a car is requested. The
-// collision footprint follows the moving car, never the camera orbit.
+// Routes use the road graph. Free driving only needs space for the car.
 class CarLanes{
  constructor(){
   const roads=new Map(d.roads.map(r=>[r.id,r])),main=new Set(net.car.main);
@@ -416,11 +415,14 @@ class CarLanes{
  }
  floor(x,y,yaw){
   const s=sin(yaw),c=cos(yaw);
-  // Support both axles. Overhang at a junction is allowed, but no shortcuts
-  // through paths, greens, buildings, water or the East Upper entrance.
   if(!this.paved(x,y)||!this.paved(x+1.364*s,y+1.364*c)||!this.paved(x-1.364*s,y-1.364*c))return -1;
+  return this.ground(x,y,yaw,true)
+ }
+ ground(x,y,yaw,onRoute=false){
+  if(x<=xmin-24||x>=xmax+24||y<=ymin-24||y>=ymax+24)return -1;
+  const s=sin(yaw),c=cos(yaw);
   const z=collision.floor(x,y);
-  if(z<0||inside([x,y],this.apron))return -1;
+  if(z<0||(onRoute&&inside([x,y],this.apron)))return -1;
   // Segment/rectangle intersection catches narrow posts and edges between
   // ground probes, including the mirrors. Test in the car's local frame.
   const intersects=ring=>{
@@ -434,16 +436,17 @@ class CarLanes{
    }
    return false
   };
-  if(intersects(this.apron))return -1;
+  if(onRoute&&intersects(this.apron))return -1;
   for(let i=Math.floor((x-2.62)/32);i<=Math.floor((x+2.62)/32);i++)
    for(let j=Math.floor((y-2.62)/32);j<=Math.floor((y+2.62)/32);j++)
     for(const obj of collision.grid.get(i*10000+j)||[]){
      if(obj.a||obj.tread||obj.grade||obj.kind==='water')continue;
      if(intersects(obj.points)||obj.holes?.some(intersects))return -1
     }
-  for(const u of [-2.26,2.26])for(const v of [-.88,.88]){
+  for(const u of [-2.26,0,2.26])for(const v of [-.88,0,.88]){
+   if(!u&&!v)continue;
    const X=x+u*s+v*c,Y=y+u*c-v*s,h=collision.floor(X,Y);
-   if(h<0||Math.abs(h-z)>.24)return -1
+   if(h<0||Math.abs(h-z)>(onRoute ? .24 : .48))return -1
   }
   return z
  }
@@ -492,11 +495,32 @@ class CarLanes{
   }
   return location
  }
+ spawn([x,y],yaw){
+  // A scenic camera may face a wall or monument right beside the road.
+  // In that case face along the street, without snapping to its centre.
+  if(this.paved(x,y)&&[1,2,3,4].some(m=>this.ground(x+m*sin(yaw),y+m*cos(yaw),yaw)<0)){
+   const road=this.nearest([x,y],yaw);
+   if(road&&this.ground(x,y,road.yaw)>=0)yaw=road.yaw
+  }
+  // Preserve the player's heading and position wherever the body fits.
+  // Near walls try a small adjustment before falling back to a road.
+  for(let r=0;r<=6;r+=.75){
+   const n=r?12:1;
+   for(let i=0;i<n;i++){
+    const a=yaw+i*2*Math.PI/n,X=x+r*sin(a),Y=y+r*cos(a);
+    for(const angle of [yaw,yaw+Math.PI/4,yaw-Math.PI/4,yaw+Math.PI/2]){
+     const z=this.ground(X,Y,angle);
+     if(z>=0)return {x:X,y:Y,z,yaw:angle}
+    }
+   }
+  }
+  return this.nearest([x,y],yaw)
+ }
 }
 let lanes;
 function placeCar(p){
  lanes??=new CarLanes;
- const pose=lanes.nearest(p,player.yaw);
+ const pose=lanes.spawn(p,player.yaw);
  if(!pose)return false;
  Object.assign(player,pose);return true
 }
@@ -505,7 +529,7 @@ function resetDrive(){
  Object.assign(drive,{speed:0,steer:0,braking:false,orbit:0,delay:0,reverseWait:0})
 }
 function moveCar(x,y,dir,ds){
- const z=lanes.floor(x,y,dir);
+ const z=lanes.ground(x,y,dir);
  if(z<0){speed=drive.speed=0;drive.braking=true;return false}
  Object.assign(player,{x,y,z,yaw:dir});
  drive.distance+=ds;
@@ -660,14 +684,14 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)preview.can
 function stop(){preview.cancel();keys.clear();joy=[0,0];look=[0,0];resetDrive();pacePanel(false);document.exitPointerLock?.()}
 function change(mode,at=pos()){
  stop();
- if(mode==='car'&&!placeCar(at)){hint('未找到能放下汽车的道路');return}
+ if(mode==='car'&&!placeCar(at)){hint('附近没有能放下汽车的空地');return}
  state.mode=mode;state.lens=0;state.detailLens=false;
  if(mode==='car')pitch=-.254;
  else if(mode==='fly'){player.z=Math.max(108,player.z);pitch=-.68}
- else{[player.x,player.y,player.z]=collision.land(clamp(player.x,xmin,xmax),clamp(player.y,ymin,ymax));pitch=mode==='bike'?-.22:.04}
+ else{[player.x,player.y,player.z]=collision.land(clamp(player.x,xmin-24,xmax+24),clamp(player.y,ymin-24,ymax+24));pitch=mode==='bike'?-.22:.04}
  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
  $('action').textContent={walk:'跳跃',bike:'刹车',car:'刹车',fly:'上升'}[mode];$('extra').textContent=mode==='fly'?'下降':'加速';
- motionLabel();nav.calc();hint({car:'W 前进　·　S 减速 / 倒车　·　A / D 转弯　·　空格刹车',walk:'WASD 移动　·　拖动转向　·　Shift 奔跑　·　空格跳跃',bike:'W / S 加减速　·　A / D 转弯　·　空格刹车',fly:'WASD 移动　·　滚轮升降　·　Shift 加速'}[mode])
+ motionLabel();nav.calc();hint({car:'W 前进　·　S 减速 / 倒车　·　A / D 转弯　·　空格刹车',walk:'WASD 移动　·　拖动转向　·　Shift 奔跑　·　空格跳跃',bike:'W 前进　·　S 减速 / 后退　·　A / D 转向　·　空格刹车',fly:'WASD 移动　·　滚轮升降　·　Shift 加速'}[mode])
 }
 let timer;
 function hint(msg){$('hint').textContent=msg;$('hint').style.opacity=1;clearTimeout(timer);timer=setTimeout(()=>$('hint').style.opacity=0,5800)}
@@ -716,9 +740,11 @@ function home(){
 function overview(){change('fly');[player.x,player.y]=center;player.z=Math.min(3000,Math.max(ymax-ymin,(xmax-xmin)*innerHeight/innerWidth)*.91);player.yaw=0;pitch=-1.563}
 class VehicleController{
  update(dt,u,w,brake,run){
-  speed=clamp(speed+(u>0?u*3.2:u*5)*dt,0,run?11:limits.bike);
-  speed=Math.max(0,speed-dt*(brake?12:.23+.012*speed*speed));
-  player.yaw+=w*dt*rate()*Math.min(1.65,speed*.55);return speed*dt*rate()
+  if(!brake)speed=clamp(speed+u*dt*(u<0&&speed>0?5:3.2),-1.6,run?11:limits.bike);
+  const drag=brake?12:speed<0&&!u?5:.23+.012*speed*speed;
+  speed=Math.sign(speed)*Math.max(0,Math.abs(speed)-dt*drag);
+  player.yaw+=w*dt*rate()*clamp(Math.abs(speed)*.55,1.15,1.65);
+  return speed*dt*rate()
  }
 }
 const vehicle=new VehicleController;
@@ -1172,7 +1198,7 @@ function frame(t){
      chosen?.f?.id==='welcome11'&&dist(pos(),chosen.p)<26?'思源门花坛':manager.nearest(pos()).name;
    let deg=(Math.round(player.yaw*180/Math.PI)%360+360)%360;
    if(state.mode==='fly'&&!$('pacePanel').hidden)motionLabel();
-   const moving=(state.mode==='car'?(speed<0?'R · ':'D · '):'')+(Math.abs(speed)*(state.mode==='bike'?rate():1)*3.6).toFixed(1)+' km/h';
+   const moving=(speed<0?'R · ':state.mode==='car'?'D · ':'')+(Math.abs(speed)*(state.mode==='bike'?rate():1)*3.6).toFixed(1)+' km/h';
    $('mobileSpeed').textContent=moving;
    $('status').textContent=state.mode==='fly'?Math.round(player.z)+' m ↑':state.mode==='bike'||state.mode==='car'?moving:['北','东北','东','东南','南','西南','西','西北'][Math.round(deg/45)%8]+' · '+deg+'°'
   }
