@@ -20,26 +20,37 @@
   if(j!==words.length)throw Error("Corrupt tile");
   return out.buffer
  }
+ // Keep triangle classification and vertex rearrangement off the UI thread.
+ function decoderSource(){
+  return lodBands.toString()+inflate.toString()+`
+  onmessage=async({data:[url,s,instanced]})=>{
+   try{
+    const bytes=new Uint8Array(await inflate(s));
+    const result=instanced||bytes.length<600?{bytes}:lodBands(bytes);
+    postMessage([url,result],[result.bytes.buffer])
+   }catch{postMessage([url,null])}
+  }`
+ }
  const jobs=new Set();
  let worker;
- function done(url,buffer){
+ function done(url,buffer,prepared=null){
   const t=manifest.get(url);if(!jobs.delete(t))return;
   t.loading=false;active--;
   if(!buffer||buffer.byteLength!==20*t.n){
    t.error=true;failed.push(url);console.error('几何解压失败',url)
-  }else{t.gpu=upload(new Uint8Array(buffer),t.inst);downloaded+=buffer.byteLength;version++}
+  }else{t.gpu=upload(new Uint8Array(buffer),t.inst,false,prepared);downloaded+=buffer.byteLength;version++}
   pump()
  }
  function local(t){inflate(window.TILE_BYTES[t.url]).then(b=>done(t.url,b),()=>done(t.url))}
  if(!window.DecompressionStream)throw Error('需要支持 DecompressionStream 的现代浏览器');
  try{
-  const src=inflate.toString()+';onmessage=async({data:[url,s]})=>{try{let b=await inflate(s);postMessage([url,b],[b])}catch(e){postMessage([url,null])}}';
+  const src=decoderSource();
   worker=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
-  worker.onmessage=({data})=>done(...data);
+  worker.onmessage=({data:[url,result]})=>done(url,result?.bytes.buffer,result);
   worker.onerror=()=>{worker.terminate();worker=null;for(const t of jobs)local(t)}
  }catch(e){worker=null}
  function load(t){
   if(t.gpu||t.loading||t.error)return;
   t.loading=true;active++;jobs.add(t);
-  if(worker)worker.postMessage([t.url,window.TILE_BYTES[t.url]]);else local(t)
+  if(worker)worker.postMessage([t.url,window.TILE_BYTES[t.url],t.inst]);else local(t)
  }

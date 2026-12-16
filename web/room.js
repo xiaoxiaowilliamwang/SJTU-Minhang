@@ -69,7 +69,18 @@ window.createRoom=function({state,stop,meet,ground}){
  }
  function pose(){
   const {x,y,z,yaw}=state.player;
-  return {x,y,z,yaw,mode:state.mode,play:!!state.pulse,slot:state.slot||1}
+  return {x:Math.round(x*1000)/1000,y:Math.round(y*1000)/1000,z:Math.round(z*1000)/1000,
+   yaw:Math.round(yaw*10000)/10000,mode:state.mode,play:!!state.pulse,slot:state.slot||1,
+   stamp:Math.round(performance.now())}
+ }
+ // Send one stationary sample after movement, then only a keepalive.
+ function periodicPose(){
+  const p=pose(),last=session.sent;
+  const moved=!last||p.x!==last.x||p.y!==last.y||p.z!==last.z||p.yaw!==last.yaw||
+   p.mode!==last.mode||p.play!==last.play||p.slot!==last.slot;
+  if(!moved&&!session.moving&&p.stamp-last.stamp<800)return null;
+  session.moving=moved;session.sent=p;
+  return p
  }
  function valid(p){
   return p&&[p.x,p.y,p.z,p.yaw].every(n=>Number.isFinite(n)&&Math.abs(n)<1e6)&&
@@ -119,6 +130,21 @@ window.createRoom=function({state,stop,meet,ground}){
  function downStart(p){
   return performance.now()-(Number.isFinite(p.downMs)?Math.min(recoveryMs,Math.max(0,p.downMs)):0)
  }
+ // Estimate motion from intervals on the sender's clock. Keep an independent
+ // copy because the host updates its member records in place.
+ function track(r,p,now){
+  const stamp=Number.isFinite(p.stamp)?p.stamp:now,prev=r.sample;
+  const reset=!prev||!p.hp||!r.hp||p.mode!==r.mode;
+  if(!reset&&stamp===prev.stamp)return;
+  const s=r.sample={x:p.x,y:p.y,z:p.z,yaw:p.yaw,stamp,at:now,vx:0,vy:0,vz:0,spin:0};
+  if(reset)return;
+  const gap=stamp-prev.stamp,dx=p.x-prev.x,dy=p.y-prev.y,dz=p.z-prev.z;
+  if(gap<20||gap>310||Math.hypot(dx,dy,dz)>Math.min(12,gap*.12))return;
+  s.at=now+Math.max(-28,Math.min(28,(prev.at+gap-now)*.84));
+  s.vx=dx/gap;s.vy=dy/gap;s.vz=dz/gap;
+  const turn=p.yaw-prev.yaw;
+  s.spin=Math.atan2(Math.sin(turn),Math.cos(turn))/gap
+ }
  function sync(){
   const self=members.get(me);
   if(!self)return;
@@ -129,10 +155,12 @@ window.createRoom=function({state,stop,meet,ground}){
    if(!self.hp)state.downAt=downStart(self)
   }
   lastHp=self.hp;
+  const now=performance.now();
   for(const [id,p] of members){
    if(id===me)continue;
    if(!others.has(id))others.set(id,{...p,step:0,stride:0,fall:0});
    const r=others.get(id);
+   track(r,p,now);
    if(p.hp)r.fall=0;
    else if(r.hp||r.downAt==null)r.downAt=downStart(p);
    r.goal=p;r.hp=p.hp;r.safe=p.safe;r.play=p.play;r.mode=p.mode;r.slot=p.slot
@@ -140,14 +168,19 @@ window.createRoom=function({state,stop,meet,ground}){
   for(const id of others.keys())if(!members.has(id))others.delete(id);
   updateUI()
  }
- function broadcast(){
+ function broadcast(force=true){
   if(!host||me<0)return;
-  if(members.get(me).hp)Object.assign(members.get(me),pose());
+  const local=periodicPose();
+  if(!force&&!local&&!session.dirty&&!session.busy&&!arena.effects.length)return;
+  session.dirty=false;
+  if(local&&members.get(me).hp)Object.assign(members.get(me),local);
   arena.resolve(members,impact);
+  session.busy=!!arena.effects.length;
   const now=performance.now(),players=[];
   for(const p of members.values()){
    if(!p.hp&&now>=p.until){p.hp=100;p.safe=true;p.until=now+1800}
    if(p.safe&&now>=p.until)p.safe=false;
+   if(!p.hp||p.safe)session.busy=true;
    p.downMs=p.hp?undefined:Math.round(recoveryMs-(p.until-now));
    const {last,until,ready,...publicPose}=p;
    players.push(publicPose)
@@ -218,10 +251,11 @@ window.createRoom=function({state,stop,meet,ground}){
    const first=!c.id;
    if(first&&!seat(c,m))return;
    c.lastSeen=performance.now();
-   const {x,y,z,yaw,mode,play}=m,p={x,y,z,yaw,mode,play,slot:[2,3].includes(m.slot)?m.slot:1};
+   const {x,y,z,yaw,mode,play}=m,p={x,y,z,yaw,mode,play,slot:[2,3].includes(m.slot)?m.slot:1,
+    stamp:Number.isFinite(m.stamp)?m.stamp:c.lastSeen};
    if(!members.has(c.id)){add(c.id,p);notice('玩家 '+(c.id+1)+' 加入了房间')}
    else if(members.get(c.id).hp)Object.assign(members.get(c.id),p);
-   if(first)broadcast()
+   if(first)broadcast();else session.dirty=true
   }
  }
  function receive(m){
@@ -333,10 +367,10 @@ window.createRoom=function({state,stop,meet,ground}){
    for(const c of pending)if(now-c.lastSeen>7000)drop(c,false);
    for(const c of links.values())if(now-c.lastSeen>10000)drop(c);
    for(const [id,r] of reserved)if(r.until<now){reserved.delete(id);notice('玩家 '+(id+1)+' 已离开')}
-   if(me>=0)broadcast()
+   if(me>=0)broadcast(false)
   }else if(lastWorld){
    if(now-lastWorld>6500)s.routes[server.route].failed('stale');
-   else send(server,pose())
+   else {const p=periodicPose();if(p)send(server,p)}
   }else{
    const entry=s.routes.rtc||s.routes.relay;
    if(entry&&now>entry.expires)entry.failed('timeout');
@@ -366,10 +400,15 @@ window.createRoom=function({state,stop,meet,ground}){
   const k=1-Math.exp(-dt*19),now=performance.now();
   for(const r of others.values()){
    r.fall=r.hp?0:Math.min(1,(now-r.downAt)/fallMs);
-   const p=r.goal,dist=Math.hypot(p.x-r.x,p.y-r.y,p.z-r.z);
+   // Only predict the visual pose. Ease back to the confirmed position
+   // when a stream stalls, without extrapolating through a teleport.
+   const p=r.goal,s=r.sample,age=s?now-s.at:0;
+   const lead=Math.min(80,age)*Math.max(0,Math.min(1,(210-age)/110));
+   const dx=p.x-r.x+(s?.vx||0)*lead,dy=p.y-r.y+(s?.vy||0)*lead,dz=p.z-r.z+(s?.vz||0)*lead;
+   const dist=Math.hypot(dx,dy,dz),angle=p.yaw-r.yaw+(s?.spin||0)*lead;
    const t=dist>12?1:k;
-   for(const a of ['x','y','z'])r[a]+=(p[a]-r[a])*t;
-   r.yaw+=Math.atan2(Math.sin(p.yaw-r.yaw),Math.cos(p.yaw-r.yaw))*t;
+   r.x+=dx*t;r.y+=dy*t;r.z+=dz*t;
+   r.yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*t;
    r.step+=Math.min(.38,dist*t)*4.4;
    r.stride+=(Math.min(1,dist*5)-r.stride)*t
   }

@@ -286,6 +286,15 @@ body.shooting #vitals i{border-radius:1px;mask-image:repeating-linear-gradient(9
 #hub #speedBtn:before{display:inline;content:"移动速度";width:auto;height:auto;position:static;background:none}
 #hub #pacePanel,#hub #settings{position:static;grid-column:1/-1;width:auto;max-height:none;overflow:visible;box-shadow:none;padding:8px 0}
 #hub #settings{margin-top:10px}
+#quality{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:14px 0;padding-top:12px;border-top:1px solid #dbe2dd}
+#quality .row{grid-column:1/-1;gap:8px}
+#qualityHint{font-size:12px;text-align:right}
+#quality label{position:relative;display:block;margin:0;border:0;padding:0;cursor:pointer}
+#quality input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#quality span{display:grid;place-items:center;height:40px;border-radius:10px;background:#e8eeea;font-weight:550}
+#quality input:checked+span{background:#1e4747;color:white}
+#quality input:focus-visible+span{outline:2px solid #9c3432;outline-offset:2px}
+#quality label:hover span{filter:brightness(.94)}
 #hub #tourBtn,#hub .choices button,#hub .choice button{height:43px;padding:0 7px;font-size:14px}
 #hub #tourBtn svg{display:block;color:inherit}
 #hub #full{grid-column:1/-1}

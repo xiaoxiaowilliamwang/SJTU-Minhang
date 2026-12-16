@@ -702,39 +702,57 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
  const baker=program(bakeV,bakeF),cards=program(canopyV,canopyF);
  const weather=program(weatherV,weatherF),main=program(vertex,fragment),sky=program(skyV,skyF),depth=program(shadowV,base+'void main(){}');
  const B=g.ARRAY_BUFFER,T=g.TEXTURE_2D,F=g.FRAMEBUFFER,instances=g.createBuffer();
- // Source data use little-endian 20 byte vertices. Group native triangles
- // once at upload, before both standalone and streamed draws. Keep shorelines,
- // glazing, walls and horizontal road surfaces intact at all common distances.
+ // Arrange each level of detail into local batches. Bounds include all three
+ // corners, even for triangles crossing a cell boundary (roads and water).
+ // This function is also serialized into the mesh decoder worker.
  function lodBands(bytes){
   const xyz=new Float32Array(bytes.buffer,bytes.byteOffset,bytes.length/4);
-  const n=xyz.length/15,ids=new Uint8Array(n),counts=[0,0,0,0];
+  const n=xyz.length/15,ids=new Uint32Array(n),groups=[],byCell=new Map();
   for(let i=0;i<n;i++){
-   let j=i*15,k=bytes[i*60+19],size=0;
-   for(let end=j+3;j<end;j++){
-    const a=xyz[j],b=xyz[j+5],c=xyz[j+10];
-    size=Math.max(size,Math.max(a,b,c)-Math.min(a,b,c));
-   }
+   const j=i*15,k=bytes[i*60+19];
+   const x=Math.min(xyz[j],xyz[j+5],xyz[j+10]),X=Math.max(xyz[j],xyz[j+5],xyz[j+10]);
+   const y=Math.min(xyz[j+1],xyz[j+6],xyz[j+11]),Y=Math.max(xyz[j+1],xyz[j+6],xyz[j+11]);
+   const z=Math.min(xyz[j+2],xyz[j+7],xyz[j+12]),Z=Math.max(xyz[j+2],xyz[j+7],xyz[j+12]);
+   const size=Math.max(X-x,Y-y,Z-z);
    const band=k===3||size>=4||k===7||k===6&&size>.95||k===5&&size>.7?0:
     size>=1.18||k===1&&size>.42||k===4?1:size>.38?2:3;
-   ids[i]=band;counts[band]+=3
+   const cell=n<1500||size>55?0:(Math.floor((x+X)/112)+1024)*2048+Math.floor((y+Y)/112)+1024;
+   const key=cell*4+band;
+   let group=byCell.get(key);
+   if(!group){
+    group={id:groups.length,band,cell,x,y,z,X,Y,Z,count:0};
+    byCell.set(key,group);groups.push(group)
+   }
+   group.x=Math.min(group.x,x);group.X=Math.max(group.X,X);
+   group.y=Math.min(group.y,y);group.Y=Math.max(group.Y,Y);
+   group.z=Math.min(group.z,z);group.Z=Math.max(group.Z,Z);
+   ids[i]=group.id;group.count+=3
   }
-  const start=[0,counts[0],counts[0]+counts[1],counts[0]+counts[1]+counts[2]];
+  const offsets=new Uint32Array(groups.length),cells=[],counts=[0,0,0,0];
+  let start=0;
+  groups.sort((a,b)=>a.band-b.band||a.cell-b.cell);
+  for(const g of groups){
+   const r=.5*Math.hypot(g.X-g.x,g.Y-g.y,g.Z-g.z);
+   cells.push({x:(g.x+g.X)/2,y:(g.y+g.Y)/2,z:(g.z+g.Z)/2,r,band:g.band,start,count:g.count});
+   offsets[g.id]=start*5;start+=g.count;
+   for(let b=g.band;b<4;b++)counts[b]=start
+  }
   const words=new Uint32Array(bytes.buffer,bytes.byteOffset,xyz.length),out=new Uint32Array(words.length);
   for(let i=0;i<n;i++){
-   let band=ids[i],to=start[band]*5;start[band]+=3;
-   for(let j=0;j<15;j++)out[to+j]=words[i*15+j];
+   const to=offsets[ids[i]];offsets[ids[i]]+=15;
+   for(let j=0;j<15;j++)out[to+j]=words[i*15+j]
   }
-  return {bytes:new Uint8Array(out.buffer),counts:start}
+  return {bytes:new Uint8Array(out.buffer),counts,cells}
  }
- function upload(bytes,instanced=false,keepOrder=false){
-  let radius=0,pivot=0,counts;
+ function upload(bytes,instanced=false,keepOrder=false,prepared=null){
+  let radius=0,pivot=0,counts,cells;
   if(instanced){
    let p=new Float32Array(bytes.buffer,bytes.byteOffset,bytes.length/4),lo=Infinity,hi=-Infinity;
    for(let i=2;i<p.length;i+=5){lo=Math.min(lo,p[i]);hi=Math.max(hi,p[i])}
    pivot=(lo+hi)*.5;
    for(let i=0;i<p.length;i+=5)radius=Math.max(radius,p[i]**2+p[i+1]**2+(p[i+2]-pivot)**2);
    radius=Math.sqrt(radius)*1.07
-  }else if(!keepOrder&&bytes.byteLength>=600){({bytes,counts}=lodBands(bytes))}
+  }else if(!keepOrder&&bytes.byteLength>=600){({bytes,counts,cells}=prepared||lodBands(bytes))}
 
   let vao=g.createVertexArray(),vbo=g.createBuffer();
   g.bindVertexArray(vao);g.bindBuffer(B,vbo);g.bufferData(B,bytes,g.STATIC_DRAW);
@@ -748,7 +766,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    }
   }
   g.bindVertexArray(null);
-  return {vao,vbo,radius,pivot,counts,count:bytes.byteLength/20,dispose(){g.deleteVertexArray(vao);g.deleteBuffer(vbo)}}
+  return {vao,vbo,radius,pivot,counts,cells,count:bytes.byteLength/20,dispose(){g.deleteVertexArray(vao);g.deleteBuffer(vbo)}}
  }
  const field=upload(ground()),bike=upload(bicycle());
  function draw(a){g.bindVertexArray(a.vao);g.drawArrays(g.TRIANGLES,0,a.count)}
@@ -939,7 +957,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
  let key='',lightMatrix,center=[0,0],lastPath='',route,scale=1,timing=[],requested=0;
  const stats={failed,marks:0};
  let impacts,bar,footprint,arenaFX;
- const visitors=new Map;
+ const visitors=new Map(),outfits=new Map();
  function fallenMesh(r,color){
   const key='down'+r.id;
   if(!visitors.has(key)){
@@ -952,27 +970,43 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
   return model
  }
  function visitorYaw(r){return r.yaw+.56*r.fall*r.fall*(3-2*r.fall)}
- // The same topology is shared by the three gait poses. Only the XYZ
- // channels vary, so no per-frame mesh allocation is needed while walking.
+ // One pair of stride buffers per outfit. The colour variations use the
+ // same vertex order, so changing a player's colours only copies packed RGB.
  function visitorMesh(r,riding,gait,color){
   const item=r.play&&[2,3].includes(r.slot)?r.slot:1;
-  const key=[r.id,riding,r.play,item].join();
-  const pose=step=>window.makeVisitor(Mesh,color,step,riding,r.play,r.id,item);
-  if(!visitors.has(key))visitors.set(key,upload(pose(0),false,true));
+  const shape=[riding,r.play,item].join(),key=shape+','+r.id;
+  let outfit=outfits.get(shape);
+  if(!outfit){
+   outfit={};
+   outfit.bytes=window.makeVisitor(Mesh,color,0,riding,r.play,r.id,item,null,outfit);
+   outfits.set(shape,outfit)
+  }
+  if(!visitors.has(key)){
+   const bytes=outfit.bytes.slice(),palette=window.visitorPalette(color,r.play,r.id);
+   for(const [start,end,index] of outfit.runs){
+    const [red,green,blue]=palette[index];
+    for(let j=start;j<end;j+=20){bytes[j]=red;bytes[j+1]=green;bytes[j+2]=blue}
+   }
+   visitors.set(key,upload(bytes,false,true))
+  }
   const model=visitors.get(key);
   if(gait&&!model.steps){
-   model.steps=[];g.bindVertexArray(model.vao);
-   for(const side of [-1,1]){
-    const bytes=pose(side),source=new Float32Array(bytes.buffer);
-    const xyz=new Float32Array(model.count*3);
-    for(let i=0;i<model.count;i++){
-     xyz[3*i]=source[5*i];xyz[3*i+1]=source[5*i+1];xyz[3*i+2]=source[5*i+2]
-    }
-    const buffer=g.createBuffer(),index=side<0?5:6;
-    model.steps.push(buffer);g.bindBuffer(B,buffer);g.bufferData(B,xyz,g.STATIC_DRAW);
-    g.enableVertexAttribArray(index);g.vertexAttribPointer(index,3,g.FLOAT,false,0,0)
+   if(!outfit.steps){
+    outfit.steps=[-1,1].map(side=>{
+     const bytes=window.makeVisitor(Mesh,color,side,riding,r.play,r.id,item);
+     const source=new Float32Array(bytes.buffer),xyz=new Float32Array(model.count*3);
+     for(let i=0;i<model.count;i++){
+      xyz[3*i]=source[5*i];xyz[3*i+1]=source[5*i+1];xyz[3*i+2]=source[5*i+2]
+     }
+     const buffer=g.createBuffer();
+     g.bindBuffer(B,buffer);g.bufferData(B,xyz,g.STATIC_DRAW);return buffer
+    })
    }
-   g.bindVertexArray(null)
+   g.bindVertexArray(model.vao);
+   outfit.steps.forEach((buffer,i)=>{
+    g.bindBuffer(B,buffer);g.enableVertexAttribArray(5+i);g.vertexAttribPointer(5+i,3,g.FLOAT,false,0,0)
+   });
+   model.steps=true;g.bindVertexArray(null)
   }
   return model
  }
@@ -1040,20 +1074,32 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    driverPose.set([player.x,player.y,player.z+.004,1,sin(player.yaw),cos(player.yaw)]);
   }
   let q=({high:2,mid:1,low:0,auto:mobile||software?0:1})[state.quality]??1;
-  if(state.quality==='auto'&&state.dt>0){
-   if(stats.complete)timing.push(state.dt);
-   if(timing.length>=45){
-    const mean=timing.reduce((a,b)=>a+b,0)/timing.length;
-    scale=Math.min(1,Math.max(.55,scale+(mean>.034?-.12:mean<.018?.05:0)));timing=[];
+  if(state.quality==='auto'&&!state.renderScale){
+   if(stats.initialReady||stats.complete){
+    if(state.dt>0&&!document.hidden)timing.push(state.dt);
+    // Shed work promptly on sustained slow frames. Recover more slowly to
+    // avoid reallocating the drawing buffer around a single dropped frame.
+    if(timing.length>=24){
+     const slow=timing.filter(t=>t>.024).length;
+     if(slow>=15){
+      scale=Math.max(.64,scale-(timing.filter(t=>t>.04).length>=12?.16:.08));
+      timing=[];
+     }else if(timing.length>=120||slow>=6){
+      if(timing.length>=120&&slow<6)scale=Math.min(1,scale+.04);
+      timing=[]
+     }
+    }
    }
-  }else scale=1;
+  }else{scale=1;timing=[]}
+  const budget=scale<.83;
+  state.viewScale=scale;
   const dpr=Number.isFinite(state.renderScale)&&state.renderScale>0?state.renderScale:Math.min(devicePixelRatio,[1,1.35,2][q])*[software?.64:.77,1,1][q]*scale;
   const w=Math.max(1,Math.round(canvas.clientWidth*dpr)),h=Math.max(1,Math.round(canvas.clientHeight*dpr));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
   const [a,b,c,amber,night]=sunTable[time]||sunTable['晨光'],sun=unit([a,b,c]);
   const eye=[x,y,z],front=[sin(yaw)*cos(pitch),cos(yaw)*cos(pitch),sin(pitch)],right=[cos(yaw),-sin(yaw),0],up=cross(right,front);
   const fy=Math.tan(fov/2),fx=w/h*fy,dx=hypot(1,fx),dy=hypot(1,fy);
-  const far=Math.min(5400,(software?[280,590,850]:[500,800,1350])[q]+Math.max(0,z-10)*4);
+  const far=Math.min(5400,(software?[280,590,850]:[500,800,1350])[q]*(budget?.78:1)+Math.max(0,z-10)*4);
   let span=Math.min(2400,Math.max(91,Math.pow(2,Math.ceil(Math.log2(Math.max(1,z)*1.7)))));
   // The two gateways have raised pools above paved courtyards. Mirror about
   // the closest pool surface so the pavement does not fill its reflection.
@@ -1100,7 +1146,38 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
   if(!water&&q>0&&z<80){
    for(const t of data.areas||[])if(t.kind==='water'&&t.points.some(p=>hypot(p[0]-x,p[1]-y)<240)){water=true;break}
   }
-  const reflect=water&&q>0&&z<80;
+  const reflect=water&&q>0&&z<80&&!budget;
+  const detail=flip=>flip?2.15:[1.42,1,.7][q]/scale;
+  const limits=[Infinity,1300,350,115];
+  let tileTriangles=0;
+  // Each batch is contained by its sphere. Mirror the centre for the water
+  // pass, and combine consecutive visible batches into one draw call.
+  function drawTile(t,shadow,flip){
+   const mesh=t.gpu;
+   g.bindVertexArray(mesh.vao);
+   const factor=detail(flip);
+   if(!mesh.cells||shadow){
+    const dist=Math.hypot(Math.max(t.d,0),Math.max(0,z-45))*factor;
+    const counts=mesh.counts||t.counts;
+    const count=counts&&dist>115?counts[dist>1300?0:dist>350?1:2]:mesh.count;
+    g.drawArrays(g.TRIANGLES,0,count);tileTriangles+=count/3;return
+   }
+   let start=0,end=0;
+   for(const cell of mesh.cells){
+    const {x:X,y:Y,z:Z,r,band}=cell;
+    if(!visible(X,Y,flip?2*mirrorPlane-Z:Z,r))continue;
+    if(band&&q!==2){
+     const range=limits[band]/factor+r;
+     if((x-X)**2+(y-Y)**2+(z-Z)**2>range*range)continue
+    }else if(band&&Math.hypot(Math.max(t.d,0),Math.max(0,z-45))*factor>limits[band])continue;
+    if(end!==cell.start){
+     if(end>start)g.drawArrays(g.TRIANGLES,start,end-start);
+     start=cell.start
+    }
+    end=cell.start+cell.count;tileTriangles+=cell.count/3
+   }
+   if(end>start)g.drawArrays(g.TRIANGLES,start,end-start)
+  }
   let next=[span,time,version,q,!!rain].join('/');
   function uniforms(shader,flip){
    const {p,u}=shader;g.useProgram(p);
@@ -1131,11 +1208,9 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
   }
   const friends=[];
   if(visitors.size&&!state.room?.others.size){
-   for(const model of visitors.values()){
-    for(const buffer of model.steps||[])g.deleteBuffer(buffer);
-    model.dispose()
-   }
-   visitors.clear()
+   for(const outfit of outfits.values())for(const buffer of outfit.steps||[])g.deleteBuffer(buffer);
+   for(const model of visitors.values())model.dispose();
+   visitors.clear();outfits.clear()
   }
   if(state.room)for(const r of state.room.others.values()){
    if(hypot(r.x-x,r.y-y,r.z-z)<150&&visible(r.x,r.y,r.z+1,3))friends.push(r)
@@ -1181,10 +1256,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    g.vertexAttrib4f(3,0,0,0,1);g.vertexAttrib2f(4,1,0);
    if(!shadow&&!flip){g.depthMask(false);draw(field);g.depthMask(true)}
    for(let t of tiles)if(t.gpu&&(shadow?t.d<span*1.65+95:flip?t.d<275:t.show)){
-    const dist=Math.hypot(Math.max(t.d,0),Math.max(0,z-45))*(flip?1.9:[1.42,1,.7][q]);
-    const counts=t.gpu.counts||t.counts;
-    const count=counts&&dist>115?counts[dist>1300?0:dist>350?1:2]:t.gpu.count;
-    g.bindVertexArray(t.gpu.vao);g.drawArrays(g.TRIANGLES,0,count);
+    drawTile(t,shadow,flip)
    }
    if(!shadow&&!flip){
     let points=state.route||[],hash=JSON.stringify(points);
@@ -1210,7 +1282,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
     g.uniform4f(u.drive,0,0,0,0);
     meshes++;triangles+=car.count/3
    }
-   const scaleFactor=[.7,1,1.25][q]*(software?.78:1);
+   const scaleFactor=[.7,1,1.25][q]*(software?.78:1)*scale;
    for(let a of assets){
     a.i=0;if(a.lod)a.lod.i=0;
     const maxRange=a.lod?(a.id==='shrub'?200*scaleFactor:far):
@@ -1223,14 +1295,14 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
     // The old coarse crowns are convex chunks. Avoid them in a walker's
     // view of the apron, switch from the leafy mesh to the baked crown.
     const lakeTree=x>-560&&x<-312&&y>-421&&y<-122&&a.id.startsWith('tree_')&&!shadow&&!flip;
-    const detailRadius=lakeTree?[26,51,84][q]:(flip?10:shadow?20:software?[16,32,58][q]:[32,58,105][q]);
+    const detailRadius=(lakeTree?[26,51,84][q]:(flip?10:shadow?20:software?[16,32,58][q]:[32,58,105][q]))*scale;
     const spriteRadius=(a.id.startsWith('tree_')||a.id==='shrub')?detailRadius:(flip?33:software?[31,56,101][q]:[57,96,155][q]);
     for(let {cx,cy,p} of a.cells){
-     if((cx-x)**2+(cy-y)**2>(reach+58)**2||(!shadow&&!flip&&!visible(cx,cy,5,75)))continue;
+     if((cx-x)**2+(cy-y)**2>(reach+58)**2||(!shadow&&!visible(cx,cy,flip?2*mirrorPlane-5:5,75)))continue;
      for(let j=0;j<p.length;j+=6){
       const X=p[j],Y=p[j+1],Z=p[j+2],s=p[j+3],co=p[j+4],si=p[j+5];
       const d2=(X-x)**2+(Y-y)**2,zc=Z+pivot*s;
-      if(d2>reach*reach||(!shadow&&!flip&&!visible(X,Y,zc,radius*s)))continue;
+      if(d2>reach*reach||(!shadow&&!visible(X,Y,flip?2*mirrorPlane-zc:zc,radius*s)))continue;
       const dist2=d2+(z-zc)**2;
       if(!shadow&&dist2>maxRange*maxRange)continue;
       if(a.baked&&!shadow&&!flip&&dist2>(spriteRadius*s)**2){
@@ -1325,7 +1397,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    uniforms(weather,false);g.drawArrays(g.TRIANGLES,0,q>0?3600:1260);
    g.disable(g.BLEND);g.enable(g.DEPTH_TEST);
   }
-  Object.assign(stats,{frame,requested,active,downloaded,visible:tiles.filter(t=>t.gpu&&t.show).length,width:w,height:h});
+  Object.assign(stats,{frame,requested,active,downloaded,visible:tiles.filter(t=>t.gpu&&t.show).length,width:w,height:h,scale,tileTriangles});
  }
  return {render,stats}
 };

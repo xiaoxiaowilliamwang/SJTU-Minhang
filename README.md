@@ -22,7 +22,7 @@
 
 网页版按 **G** 搜「桥洞」可选择 S4 沿线的五处通道。也可以直接查看[子衿街 3 号通道](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=s4-3)、[凯旋门石狮子](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=lion)、[仰思坪的「百岁雄风」](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=eagle)，或[俯瞰二餐北侧的东15和东16](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=east15-16)。这些更新已包含在源码中，早期发布的下载包保留原版本。
 
-网页版按位置加载场景，初次访问建议连接 Wi-Fi。电脑性能有限时，可以[选择低画质](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?quality=low)，离线版在 HTML 地址末尾加 `?quality=low`。GitHub 的绿色 Code 按钮下载的是源码，预生成的场景请从上方链接下载。
+网页版按位置加载场景，初次访问建议连接 Wi-Fi。打开左上角菜单或按 **Tab**，在「画质」一栏选择自动、流畅、均衡或高清，切换后立即生效。画面卡顿时可以试试[流畅档](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?quality=low)。GitHub 的绿色 Code 按钮下载的是源码，预生成的场景请从上方链接下载。
 
 ## 选择模型
 

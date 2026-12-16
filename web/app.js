@@ -1074,9 +1074,37 @@ const clock=new TimeSystem,weather=new WeatherSystem;
 for(let t of ['晨光','07:30','08:00','12:00','17:30','20:00']){
  let b=document.createElement('button');b.textContent=t;b.onclick=()=>clock.set(t);$('times').append(b)
 }
-clock.set('晨光');$('weather').onclick=()=>$('settings').hidden=!$('settings').hidden;
+clock.set('晨光');$('weather').onclick=()=>{
+ const settings=$('settings');
+ settings.hidden=!settings.hidden;
+ if(!settings.hidden)settings.scrollIntoView({block:'nearest'})
+};
 $('rain').onchange=e=>weather.setRain(e.target.checked);
-$('quality').onchange=e=>{state.quality=e.target.value;e.target.blur()};
+const qualityKey='sjtu.quality',qualityHints={
+ auto:'根据运行帧率自动调整',
+ low:'降低分辨率和远景细节，减少卡顿',
+ mid:'兼顾清晰度和流畅度',
+ high:'看得更远，保留更多细节'
+};
+function setQuality(value){
+ state.quality=value;
+ for(const input of $('quality').querySelectorAll('input'))input.checked=input.value===value;
+ $('qualityHint').textContent=qualityHints[value]
+}
+let savedQuality;
+try{savedQuality=localStorage.getItem(qualityKey)}catch{}
+const requestedQuality=qs.get('quality');
+setQuality(Object.hasOwn(qualityHints,requestedQuality)?requestedQuality:
+ Object.hasOwn(qualityHints,savedQuality)?savedQuality:'auto');
+$('quality').onchange=e=>{
+ setQuality(e.target.value);
+ try{localStorage.setItem(qualityKey,state.quality)}catch{}
+ // A shared preset overrides storage only until the player picks another one.
+ if(qs.has('quality')){
+  const url=new URL(location.href);url.searchParams.delete('quality');
+  try{history.replaceState(history.state,'',url)}catch{}
+ }
+};
 $('speedBtn').onclick=()=>pacePanel($('pacePanel').hidden);
 $('pace').oninput=e=>setRate(+e.target.value);
 $('paceReset').onclick=()=>setRate(defaults[state.mode]);
@@ -1231,7 +1259,6 @@ const room=window.createRoom({state,stop,ground:(x,y)=>collision.floor(x,y),meet
  [player.x,player.y,player.z]=collision.land(x,y);
  player.yaw=atan2(host.x-player.x,host.y-player.y);pitch=-.08
 }});
-if(['high','mid','low'].includes(qs.get('quality')))$('quality').value=state.quality=qs.get('quality');
 let gl=v.getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info'),gpu=gl.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:gl.RENDERER);
 let prev=0,stamp=-1e6,start=0,count=0,last=0;
 function frame(t){

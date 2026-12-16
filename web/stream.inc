@@ -20,25 +20,25 @@
    inflate(bytes).then(buf=>finish(t.url,buf),()=>finish(t.url,null));return
   }
   waiting.set(t.url,bytes);
-  worker.postMessage([t.url,bytes])
+  worker.postMessage([t.url,bytes,!!t.inst])
  }
- function finish(url,buf){
+ function finish(url,buf,prepared=null){
   const t=manifest.get(url);
   if(!t.loading)return;
   waiting.delete(url);active--;t.loading=false;
   if(!buf||buf.byteLength!==20*t.n){
    t.error=true;failed.push(url);console.warn('场景分块不可用',url);
   }else{
-   t.gpu=upload(new Uint8Array(buf),t.inst);downloaded+=buf.byteLength;version++
+   t.gpu=upload(new Uint8Array(buf),t.inst,false,prepared);downloaded+=buf.byteLength;version++
   }
   pump()
  }
  let worker;
  try{
-  const js=inflate.toString()+';onmessage=async({data:[url,s]})=>{try{let b=await inflate(s);postMessage([url,b],[b])}catch(e){postMessage([url,null])}}';
+  const js=decoderSource();
   const src=URL.createObjectURL(new Blob([js],{type:'text/javascript'}));
   worker=new Worker(src);URL.revokeObjectURL(src);
-  worker.onmessage=e=>finish(...e.data);
+  worker.onmessage=({data:[url,result]})=>finish(url,result?.bytes.buffer,result);
   worker.onerror=()=>{
    worker?.terminate();worker=null;
    for(const [url,bytes] of waiting)decode(manifest.get(url),bytes)
@@ -51,7 +51,7 @@
    const [file,offset,size]=window.MESH_FILES[t.url];
    if(!transfers.has(file))transfers.set(file,request(file).finally(()=>transfers.delete(file)));
    const data=await transfers.get(file);
-   decode(t,new Uint8Array(data.slice(offset,offset+size)))
+   decode(t,new Uint8Array(size===data.byteLength?data:data.slice(offset,offset+size)))
   }catch(err){
    console.warn(err);finish(t.url,null)
   }

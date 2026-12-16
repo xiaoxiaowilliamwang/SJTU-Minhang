@@ -1,14 +1,32 @@
 'use strict';
 // Original visitor mesh. Coordinates are in metres, Z up, +Y forward.
 // Cross-sections let the joints, folds and outfit share the same pose.
-window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1,rig){
- const m=new Mesh(),accent=color.match(/\w\w/g).map(n=>parseInt(n,16));
- const part=name=>rig?.parts.push({name,start:m.values.length});
- const fabric=31,hard=32,lens=33;
- const ink=[31,35,37],rubber=[44,47,48],steel=[94,102,103],trim=[151,150,135];
+// All players in a given pose share geometry. Keep the colour variations
+// together so another player can reuse the mesh without rebuilding its rings.
+window.visitorPalette=function(color,active,slot){
+ const accent=color.match(/\w\w/g).map(n=>parseInt(n,16));
  const field=slot%2?[131,124,101]:[77,98,113],web=slot%2?[82,84,69]:[52,66,75];
  const coat=active?field:accent,pants=active?field:[72,82,91];
  const shade=(c,k)=>c.map(v=>Math.min(255,Math.round(v*k)));
+ return [accent,web,coat,pants,shade(pants,.84),shade(web,.82),shade(web,.79),shade(web,.76),shade(coat,.7),shade(coat,.79)]
+};
+window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1,rig,template){
+ const m=new Mesh(),palette=window.visitorPalette(color,active,slot);
+ const [accent,web,coat,pants,pocket,pack,panel,pouch,collar,cap]=palette;
+ function finish(){
+  if(template){
+   const runs=template.runs=[];
+   for(let i=0,j;i<m.values.length;i=j){
+    const rgb=m.values[i][2],index=palette.indexOf(rgb);
+    j=i+1;while(j<m.values.length&&m.values[j][2]===rgb)j++;
+    if(index>=0)runs.push([i*20+16,j*20,index])
+   }
+  }
+  return m.bytes()
+ }
+ const part=name=>rig?.parts.push({name,start:m.values.length});
+ const fabric=31,hard=32,lens=33;
+ const ink=[31,35,37],rubber=[44,47,48],steel=[94,102,103],trim=[151,150,135];
  const plus=(a,b,t=1)=>a.map((x,i)=>x+t*b[i]);
  const sub=(a,b)=>plus(a,b,-1);
  const unit=a=>{const d=Math.hypot(...a)||1;return a.map(x=>x/d)};
@@ -76,7 +94,7 @@ window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1,rig){
    for(const dz of [-.043,.043])pad(kx,ky+.151,kz+dz,.036,.004,.006,ink)
   }
   const thigh=plus(knee,sub(hip,knee),.57);
-  pad(thigh[0]+s*.103,thigh[1],thigh[2],.029,.084,.098,shade(pants,.84),fabric);
+  pad(thigh[0]+s*.103,thigh[1],thigh[2],.029,.084,.098,pocket,fabric);
   pad(thigh[0]+s*.12,thigh[1],thigh[2]+.062,.021,.088,.033,pants,fabric)
  }
  part('body');
@@ -89,14 +107,14 @@ window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1,rig){
  shell([0,front,shoulderZ],[0,headY,eye-.074],[[0,.094],[1,.082]],active?ink:[183,128,98]);
  // Layered jacket, inset front panels, webbing and a compact day pack.
  pad(0,chestY-.15,hipZ+.344,.162,.088,.204,web,fabric);
- pad(0,chestY-.23,hipZ+.314,.136,.029,.133,shade(web,.82),fabric);
+ pad(0,chestY-.23,hipZ+.314,.136,.029,.133,pack,fabric);
  pad(0,chestY-.26,hipZ+.341,.075,.006,.009,accent);
  if(active){
   shell([0,back+.044,hipZ+.138],[0,front,shoulderZ+.025],[[0,.162,.142],[.14,.196,.158],[.75,.21,.17],[1,.143,.13]],web,fabric,12,.52);
-  pad(0,chestY+.161,hipZ+.366,.148,.026,.115,shade(web,.79),fabric);
+  pad(0,chestY+.161,hipZ+.366,.148,.026,.115,panel,fabric);
   for(let i=0;i<4;i++)pad(0,chestY+.188,hipZ+.307+.033*i,.132,.007,.01,web,fabric);
   for(let i=-1;i<=1;i++){
-   pad(i*.092,chestY+.144,hipZ+.228,.042,.048,.078,shade(web,.76),fabric);
+   pad(i*.092,chestY+.144,hipZ+.228,.042,.048,.078,pouch,fabric);
    pad(i*.092,chestY+.184,hipZ+.259,.042,.013,.035,web,fabric);
    pad(i*.092,chestY+.2,hipZ+.251,.012,.006,.021,rubber)
   }
@@ -166,7 +184,7 @@ window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1,rig){
    pad(s*.051,headY+.112,eye-.005,.053,.036,.037,[65,91,104],lens,.72);
    pad(s*.048,headY+.146,eye+.01,.033,.003,.004,[131,149,145],lens)
   }
-  if(!item)return m.bytes();
+  if(!item)return finish();
   if(item>1){
    const x=.083,y=front+.34,z=shoulderZ-.129;
    const smoke=item===3,r=smoke?.051:.067,h=smoke?.083:.069;
@@ -175,7 +193,7 @@ window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1,rig){
     smoke?[179,176,158]:[84,90,57],hard,14);
    pad(x,y,z+.036,r,r,.007,smoke?[196,99,49]:[194,164,84],hard,.98);
    pad(x,y,z+h+.014,.029,.026,.019,rubber);
-   return m.bytes()
+   return finish()
   }
   // A single fictional dark game prop, shared silhouette across team colours.
   const f=front+.318;
@@ -186,11 +204,11 @@ window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1,rig){
   pad(.085,f+.065,shoulderZ-.088,.031,.055,.065,ink);
   pad(.086,f-.037,shoulderZ-.102,.035,.037,.099,ink)
  }else{
-  shell([0,front,shoulderZ-.025],[0,headY,eye-.11],[[0,.122,.12],[.55,.141,.121],[1,.106,.087]],shade(coat,.7));
+  shell([0,front,shoulderZ-.025],[0,headY,eye-.11],[[0,.122,.12],[.55,.141,.121],[1,.106,.087]],collar);
   pad(0,headY-.065,eye+.028,.105,.069,.096,ink,fabric,.89);
   pad(0,headY+.104,eye-.034,.017,.024,.033,skin,hard,.86);
   pad(0,headY+.102,eye-.085,.032,.006,.005,[115,68,55]);
-  shell([0,headY,eye+.032],[0,headY,eye+.14],[[0,.115,.129],[.38,.114,.125],[.78,.087,.095],[1,.041,.046]],shade(coat,.79),fabric,16);
+  shell([0,headY,eye+.032],[0,headY,eye+.14],[[0,.115,.129],[.38,.114,.125],[.78,.087,.095],[1,.041,.046]],cap,fabric,16);
   pad(0,headY+.105,eye+.045,.109,.103,.01,coat,fabric,.84);
   for(const s of [-1,1]){
    pad(s*.096,headY,eye-.024,.018,.021,.031,skin);
@@ -198,7 +216,7 @@ window.makeVisitor=function(Mesh,color,step,riding,active,slot,item=1,rig){
    strip([s*.087,headY+.082,eye],[s*.102,headY-.011,eye],.006,ink)
   }
  }
- return m.bytes()
+ return finish()
 };
 
 // Bind a second, empty-handed mesh for the short collapse. Keep the original

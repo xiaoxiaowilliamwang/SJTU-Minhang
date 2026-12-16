@@ -71,7 +71,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
    kick=flash=zoom=0;gesture=1;lastPitch=null;swap=1;
    return
   }
-  const dpr=Math.min(1.5,devicePixelRatio||1);
+  const dpr=Math.min(state.quality==='low'?1:1.5,devicePixelRatio||1)*(state.viewScale||1);
   const w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);
   if(prop.width!==w||prop.height!==h){prop.width=w;prop.height=h}
   const dx=cam.yaw-lastYaw,dy=cam.pitch-(lastPitch??cam.pitch);
