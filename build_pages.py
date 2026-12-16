@@ -57,7 +57,7 @@ renderer = renderer[:renderer.index(" window.tileData=")] + decoder + stream + r
 html = (web / "index.html").read_text()
 music = emit("lakeside.mp3", (web / "lakeside.mp3").read_bytes())
 html = html.replace('"lakeside.mp3"', f'"{music}"')
-for name in ["style.css","data.js","tiles.js","impacts.js","render.js","blasters.js","pulse-sound.js","pulse.js","app.js"]:
+for name in ["style.css","data.js","tiles.js","impacts.js","render.js","blasters.js","pulse-sound.js","pulse.js","peerjs.js","room.js","app.js"]:
     contents = {"render.js":renderer, "tiles.js":manifest}.get(name) or (web / name).read_text()
     if name=="style.css":
         contents += '\n'+(web/'online.css').read_text()

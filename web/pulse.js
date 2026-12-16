@@ -63,6 +63,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
   kick*=Math.exp(-dt*15);flash=Math.max(0,flash-dt*16);
   cam.pitch+=kick*.014;
   cam.fov*=1-.32*zoom;
+  if(!state.hp||$('room').open)resetInput();
   if((held||queued)&&!cooldown&&!reloadLeft){
    queued=false;cooldown=.145;flash=kick=1;swap=0;
    ammo--;

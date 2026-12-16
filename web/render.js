@@ -593,6 +593,54 @@ class Mesh {
   });return new Uint8Array(buf)
  }
 }
+// Compact, reusable poses for the visitors in a friends room.
+function visitor(color,step,riding,active){
+ const m=new Mesh(),coat=color.match(/\w\w/g).map(n=>parseInt(n,16));
+ const ink=[34,41,55],skin=[235,173,126],shoes=[248,244,226],jeans=[43,65,90];
+ function round(x,y,z,a,b,c,rgb){
+  const pt=(i,j)=>{
+   const u=i*Math.PI/5,v=j*Math.PI/6;
+   return [x+a*cos(u)*sin(v),y+b*sin(u)*sin(v),z+c*cos(v)]
+  };
+  for(let i=0;i<10;i++)for(let j=0;j<6;j++){
+   if(j)m.face(pt(i,j),pt(i,j+1),pt(i+1,j),rgb);
+   if(j<5)m.face(pt(i+1,j),pt(i,j+1),pt(i+1,j+1),rgb)
+  }
+ }
+ const pelvis=riding?[0,-.19,1]:[0,0,.85+.035*Math.abs(step)];
+ const [,y,z]=pelvis,lean=riding?.21:0;
+ const neck=y+lean;
+ for(const s of [-1,1]){
+  const swing=step*s;
+  const hip=[s*.112,y,z],knee=[s*.128,riding?.17:.035+.17*swing,z-.39];
+  const ankle=[s*.139,riding?.02:.30*swing,riding?.4:.1+.11*Math.max(0,-swing)];
+  m.tube(hip,knee,.108,jeans,9);m.tube(knee,ankle,.085,jeans,9);
+  round(...knee,.096,.096,.096,jeans);
+  round(ankle[0],ankle[1]+.044,ankle[2]-.02,.093,.161,.078,shoes);
+  const shoulder=[s*.228,neck,z+.427];
+  const elbow=[s*.306,neck+(riding?.11:active?.14:-.09-.095*swing),z+.147];
+  const hand=riding?[s*.26,.28,1.09]:active?[s*.135,neck+.35,z+.302]:[s*.285,.025-.212*swing,z-.08];
+  m.tube(shoulder,elbow,.092,coat,9);m.tube(elbow,hand,.075,coat,8);
+  round(...shoulder,.094,.104,.102,coat);round(...hand,.077,.086,.08,skin);
+  m.tube([s*.12,neck+.12,z+.47],[s*.127,y+.137,z+.16],.023,ink);
+ }
+ round(0,y,z,.23,.142,.13,jeans);
+ round(0,y+lean*.55,z+.26,.257,.173,.343,coat);
+ round(0,neck-.164,z+.287,.194,.112,.256,ink);
+ round(0,neck-.241,z+.22,.165,.062,.129,jeans);
+ round(0,neck,z+.546,.236,.189,.103,coat);
+ round(0,neck,z+.745,.217,.208,.218,skin);
+ round(0,neck-.05,z+.828,.232,.211,.186,ink);
+ for(const s of [-1,1]){
+  round(s*.081,neck+.193,z+.747,.019,.017,.033,ink);
+  round(s*.208,neck+.019,z+.73,.037,.04,.058,skin)
+ }
+ round(0,neck,z+.91,.246,.241,.136,coat);
+ round(0,neck+.178,z+.89,.216,.2,.026,coat);
+ if(active)round(0,neck,z+.291,.065,.371,.073,ink);
+ return m.bytes()
+}
+
 function bicycle(){
  let m=new Mesh(),dark=[32,40,49],silver=[176,188,190],orange=[243,129,42];
  for(let y of [-.55,.55]){
@@ -895,7 +943,31 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
  g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);
  let key='',lightMatrix,center=[0,0],lastPath='',route,scale=1,timing=[],requested=0;
  const stats={failed,marks:0};
- let impacts;
+ let impacts,bar;
+ const visitors=new Map;
+ function healthBar(){
+  // Screen-sized quads still respect the campus depth buffer.
+  return program(base+`
+   uniform vec3 anchor;
+   uniform vec2 size;
+   out vec2 uv;
+   void main(){
+    uv=vec2(gl_VertexID&1,gl_VertexID>>1);
+    vec3 d=anchor-eye;
+    float z=dot(d,frontV);
+    vec2 pos=vec2(dot(d,rightV),dot(d,upV))/proj;
+    gl_Position=vec4(pos+(uv-.5)*size*z,z-2.*nearClip,z);
+   }`,base+`
+   in vec2 uv;
+   uniform vec3 health;
+   out vec4 col;
+   void main(){
+    vec2 edge=min(uv,1.-uv);
+    vec3 c=health.y>.5?vec3(.35,.81,1.):health.x<=.25?vec3(.98,.3,.24):
+     health.z>.5?vec3(1.,.64,.20):vec3(.24,.89,.63);
+    col=vec4(edge.x>.025&&edge.y>.2&&uv.x<.025+.95*health.x?c:vec3(.06,.13,.17),1.);
+   }`)
+ }
  function render(state){
   frame++;
   const {camera:{x,y,z,yaw,pitch,fov},player,time,rain,mode}=state;
@@ -994,6 +1066,34 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
     g.uniform1i(u.shadow,0);g.uniform1i(u.lake,1);g.uniform1i(u.lighting,2);
    }
   }
+  const friends=[];
+  if(state.room)for(const r of state.room.others.values()){
+   if(hypot(r.x-x,r.y-y,r.z-z)<150&&visible(r.x,r.y,r.z+1,3))friends.push(r)
+  }
+  function drawFriends(picker){
+   for(const r of friends){
+    const riding=r.mode==='bike';
+    if(picker){
+     if(!r.play||!r.hp||r.safe)continue;
+     g.uniform1i(picker.u.visitorId,r.id+1)
+    }
+    const model=sedan?.gpu||sedan?.lod?.gpu;
+    if(r.mode==='car'&&model){
+     g.bindVertexArray(model.vao);g.bindBuffer(B,instances);
+     g.bufferData(B,new Float32Array([r.x,r.y,r.z+.004,1,sin(r.yaw),cos(r.yaw)]),g.STREAM_DRAW);
+     g.drawArraysInstanced(g.TRIANGLES,0,model.count,1);continue
+    }
+    g.vertexAttrib2f(4,cos(r.yaw),-sin(r.yaw));
+    g.vertexAttrib4f(3,r.x,r.y,r.z+.04,1);
+    if(riding)draw(bike);
+    const step=r.mode==='walk'?Math.round(sin(r.step)*r.stride*3):0;
+    const key=[r.id,step,riding,r.play].join();
+    if(!visitors.has(key))visitors.set(key,upload(visitor(state.room.colors[r.id],step/3,riding,r.play)));
+    g.vertexAttrib4f(3,r.x,r.y,r.z+.02,r.hp?1:.55);
+    draw(visitors.get(key))
+   }
+   if(picker)g.uniform1i(picker.u.visitorId,0)
+  }
   function scene(shadow=false,flip=false){
    const buffer=shadow?shade:flip?mirror:null;
    g.bindFramebuffer(F,buffer?.fbo||null);
@@ -1020,6 +1120,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
      route?.dispose();route=points.length>1?upload(path(points)):null;lastPath=hash
     }
     if(route)draw(route);
+    if(friends.length)drawFriends();
     if(mode==='bike'){
      g.vertexAttrib4f(3,player.x,player.y,player.z+.04,1);
      g.vertexAttrib2f(4,cos(player.yaw),-sin(player.yaw));draw(bike)
@@ -1100,19 +1201,32 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    impacts??=window.createImpacts(g,{base,vertex,program,target,cross,unit});
    // Reuse the visible scene batches for a single pixel at the centre.
    // This pass runs only on a click, never for ordinary campus exploration.
-   const nearby=()=>{
+   const nearby=picker=>{
     g.vertexAttrib4f(3,0,0,0,1);g.vertexAttrib2f(4,1,0);
     for(const t of tiles)if(t.show&&t.gpu&&t.d<64)draw(t.gpu);
     for(const a of assets)for(const t of [a,a.lod])if(t?.i&&t.gpu){
      g.bindVertexArray(t.gpu.vao);g.bindBuffer(B,instances);g.bufferData(B,t.batch.subarray(0,t.i),g.STREAM_DRAW);
      g.drawArraysInstanced(g.TRIANGLES,0,t.gpu.count,t.i/6)
     }
+    if(friends.length)drawFriends(picker);
     g.bindVertexArray(null)
    };
-   if(impacts.pick(uniforms,nearby,eye,front,state.elapsed))hit();
+   if(impacts.pick(uniforms,nearby,eye,front,state.elapsed,state.room?.tag))hit();
    stats.marks=impacts.count
   }
   impacts?.draw(uniforms);
+  if(friends.length){
+   bar??=healthBar();uniforms(bar,false);g.bindVertexArray(null);
+   for(const r of friends){
+    const d=hypot(r.x-x,r.y-y,r.z-z);
+    if(d>55)continue;
+    const width=Math.max(32,Math.min(86,470/d));
+    g.uniform2f(bar.u.size,2*width/canvas.clientWidth,16/canvas.clientHeight);
+    g.uniform3f(bar.u.anchor,r.x,r.y,r.z+(!r.hp?1.27:r.mode==='bike'?2.37:2.16));
+    g.uniform3f(bar.u.health,r.hp/100,+r.safe,+r.play);
+    g.drawArrays(g.TRIANGLE_STRIP,0,4)
+   }
+  }
   if(rain){
    g.disable(g.DEPTH_TEST);g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);
    uniforms(weather,false);g.drawArrays(g.TRIANGLES,0,q>0?3600:1260);

@@ -16,6 +16,8 @@
 
 点击网页版右上角的扬声器或按 **B**，可以开关背景音乐《湖畔慢行》。首次进入默认静音，浏览器会记住你的选择。
 
+和朋友一起玩时，按 **L** 或点双人图标创建房间，把邀请链接或房间码分享给朋友。最多 6 人，可在地图上按颜色找到彼此。房主需保持页面在线。双方都开启射击模式时，命中才会扣血。联机使用 WebRTC 直连，请只邀请信任的人。[联机说明](web/README.md#好友联机)
+
 点击「射击」或按 **V** 可以在当前位置拿起或收起游戏道具。左键射击，右键聚焦，按 **R** 或点击弹数换弹。也可[直接查看墙面弹孔效果](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?play=pulse)。射击音效可单独关闭。
 
 网页版按 **G** 搜「桥洞」可选择 S4 沿线的五处通道。也可以直接查看[子衿街 3 号通道](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=s4-3)、[凯旋门石狮子](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=lion)、[仰思坪的「百岁雄风」](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=eagle)，或[俯瞰二餐北侧的东15和东16](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=east15-16)。这些更新已包含在源码中，早期发布的下载包保留原版本。

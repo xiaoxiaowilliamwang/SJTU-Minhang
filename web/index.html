@@ -23,6 +23,7 @@
 <symbol id="i-map" viewBox="0 0 24 24"><path d="M2 5l7-2 6 3 7-2v15l-7 2-6-3-7 2ZM9 3v15m6-12v15"/></symbol>
 <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M12 2 21 22l-9-5-9 5Z" fill="currentColor"/></symbol>
 <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></symbol>
+<symbol id="i-room" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M16 5a3.5 3.5 0 0 1 0 6.7M18 14a5 5 0 0 1 4 5v1"/></symbol>
 </defs></svg>
 <canvas id="scene" aria-label="上海交通大学闵行校区三维场景"></canvas>
 <div id="hud">
@@ -43,6 +44,7 @@
   </section>
 </div>
 <div class="panel utilities">
+  <button id="roomBtn" aria-label="联机" title="好友联机（L）"><svg><use href="#i-room"/></svg><span>联机</span></button>
   <button id="weather" aria-label="光照与天气" title="光照与天气"><svg><use id="weatherIcon" href="#i-sun"/></svg></button>
   <button id="musicBtn" type="button" aria-label="背景音乐" aria-pressed="false" aria-keyshortcuts="B" title="开启背景音乐（B）">
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -72,6 +74,7 @@
 <section id="pulse" aria-label="第一人称射击" hidden>
  <canvas id="blaster" aria-hidden="true"></canvas>
  <div id="reticle"></div>
+ <button id="roomQuick" aria-label="好友联机" title="好友联机（L）"><svg><use href="#i-room"/></svg><span>联机</span></button>
  <div class="panel">
   <button id="pulseExit" title="收起（V）">收起 <kbd>V</kbd></button>
   <button id="pulseReload" aria-keyshortcuts="R" title="换弹（R）"><span id="pulseAmmo"></span><span id="reloadLabel">换弹</span><kbd>R</kbd></button>
@@ -110,12 +113,31 @@
 <dt>P</dt><dd>导航时自动跟随，移动即可接管</dd>
 <dt>G</dt><dd>搜索地标，按回车直达</dd>
 <dt>M</dt><dd>打开地图</dd>
+<dt>L</dt><dd>联机开房或加入好友。双方都开启射击模式时才会互相扣血。</dd>
 <dt>B</dt><dd>开启或关闭背景音乐，也可点击右上角的扬声器</dd>
 <dt>V</dt><dd>拿起或收起。左键射击，按住可连发，右键聚焦。按 Esc 释放鼠标。手机滑动转向，按住准星按钮射击。</dd>
 <dt>R</dt><dd>射击时换弹，也可点左上角的弹数。打空后自动换弹。</dd>
 <dt>H / F</dt><dd>隐藏界面 / 切换全屏</dd>
 </dl>
 <p>本项目为校园模型预览。导航只沿已收录道路计算，终点为附近的路网节点。建筑高度、入口和景观存在估算，不能用于实地导航。</p>
+</dialog>
+<div id="vitals" hidden><span>♥</span><b id="hpNumber">100</b><i><em id="hpFill"></em></i><strong id="hpNote"></strong></div>
+<div id="roomNotice" role="status" hidden></div>
+<dialog id="room" aria-labelledby="roomTitle">
+ <div class="row"><h2 id="roomTitle">好友联机</h2><button id="roomClose" aria-label="关闭联机窗口">×</button></div>
+ <div id="roomStart">
+  <p>最多 6 人一起逛校园。双方都按 V 进入射击模式后，命中才会扣血。生命值归零后 3 秒恢复。</p>
+  <button class="primary" id="hostRoom">创建房间</button>
+  <form id="enterRoom"><input id="roomCode" aria-label="房间码" placeholder="输入房间码或邀请链接" autocomplete="off" maxlength="240" required><button>加入</button></form>
+  <small>联机使用 PeerJS 公共信令服务，由浏览器直接连接，可能向对方透露网络地址。只和信任的朋友分享房间。房主离开后房间关闭。</small>
+ </div>
+ <div id="roomLive" hidden>
+  <div id="invite"><span>房间码</span><b id="liveCode"></b><button id="copyRoom">复制邀请链接</button></div>
+  <div id="roster"></div>
+  <div class="row"><button id="leaveRoom">离开房间</button><button class="primary" id="playRoom">返回游戏</button></div>
+ </div>
+ <div id="connecting" hidden>正在连接… <button id="cancelRoom">取消</button></div>
+ <div id="roomInfo" role="status"></div>
 </dialog>
 <pre id="qa" hidden></pre>
 <div id="loading"><span id="message">正在准备闵行校区…</span></div>
@@ -127,5 +149,7 @@
 <script src="blasters.js"></script>
 <script src="pulse-sound.js"></script>
 <script src="pulse.js"></script>
+<script src="peerjs.js"></script>
+<script src="room.js"></script>
 <script src="app.js"></script>
 </body></html>

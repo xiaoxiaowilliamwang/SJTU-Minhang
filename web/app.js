@@ -884,6 +884,10 @@ class CampusMap{
     boxes.push({x:X,y:Y,w:W,o})
    }
   }
+  if(state.room)for(const r of state.room.others.values()){
+   c.beginPath();c.arc(px(r.x),py(r.y),full?6:4,0,Math.PI*2);
+   c.fillStyle=state.room.colors[r.id];c.fill();c.lineWidth=2;c.strokeStyle='white';c.stroke()
+  }
   c.save();c.translate(px(player.x),py(player.y));c.rotate(player.yaw);
   c.beginPath();c.moveTo(0,-12);c.lineTo(8,9);c.lineTo(0,5);c.lineTo(-8,9);c.closePath();c.lineWidth=3;c.strokeStyle='white';c.stroke();c.fillStyle='#2066ac';c.fill();c.restore();
   let bar=full?([500,200,100,50,20,10,5].find(m=>m*s<95)||5):([500,200,100,50,20].find(m=>m*s<48)||10);
@@ -1124,9 +1128,11 @@ document.addEventListener('pointerdown',e=>{
 });
 window.addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;
+ if($('room').open)return;
  if($('tour').open){if(e.code==='KeyG'&&e.target!==$('viewQuery')&&!e.repeat){e.preventDefault();$('tour').close()}return}
  if(dialog.open||$('help').open){if(e.code==='KeyM'&&dialog.open&&e.target!==query&&!e.repeat){e.preventDefault();dialog.close()}return}
  if(e.target.tagName==='SELECT'&&e.code!=='KeyM')return;
+ if(e.code==='KeyL'){e.preventDefault();if(!e.repeat)state.room?.show();return}
  if(e.target===$('pace')&&/^Arrow|^Home|^End|^Page/.test(e.code))return;
  if(e.target===musicBtn&&(e.code==='Space'||e.code==='Enter'))return;
  if(e.code==='KeyB'){e.preventDefault();if(!e.repeat)toggleMusic();return}
@@ -1182,17 +1188,29 @@ if(qs.get('play')==='pulse'){
  if(!qs.has('view'))setShot({place:'s4-5',pose:[37.192,-355.478,2.29,.012,1.08]});
  pulse.open()
 }
+const room=window.createRoom({state,stop,meet(host,slot){
+ if(host.mode==='fly')return;
+ nav.stop();change('walk');
+ // Spread the group out, leaving the host's own position clear.
+ const yaw=host.yaw+(slot%2?1:-1)*Math.floor(slot/2)*.63;
+ const x=host.x+5*sin(yaw),y=host.y+5*cos(yaw);
+ if(x<xmin-24||x>xmax+24||y<ymin-24||y>ymax+24)return;
+ [player.x,player.y,player.z]=collision.land(x,y);
+ player.yaw=atan2(host.x-player.x,host.y-player.y);pitch=-.08
+}});
 if(['high','mid','low'].includes(qs.get('quality')))$('quality').value=state.quality=qs.get('quality');
 let gl=v.getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info'),gpu=gl.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:gl.RENDERER);
 let prev=0,stamp=-1e6,start=0,count=0,last=0;
 function frame(t){
  try{
   let dt=prev?Math.min(.115,(t-prev)*.001):.016;prev=t;
-  if(!document.querySelector('dialog[open]')){if(preview.active)preview.update(t);else control.update(dt)}
+  room.frame(dt);
+  if(state.hp&&!document.querySelector('dialog[open]')){if(preview.active)preview.update(t);else control.update(dt)}
   state.camera=cam.view();state.dt=dt;state.elapsed=t/1000;
   if(state.pulse)pulse.frame(state.camera,dt,t);
   if(!state.pulse&&t-stamp>135){
    stamp=t;nav.tick();map.paint();
+   if(dialog.open&&room.others.size)map.paint(true);
    // The dining hall's entrance is closer to the dormitory centroid than its own.
    $('near').textContent=dist(pos(),thirdEntrance)<12?'第三餐饮大楼':
      chosen?.f?.id==='welcome11'&&dist(pos(),chosen.p)<26?'思源门花坛':manager.nearest(pos()).name;

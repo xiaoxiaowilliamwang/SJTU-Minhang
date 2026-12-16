@@ -1,0 +1,132 @@
+"""Opt-in WebRTC integration check. Uses PeerJS signaling and two isolated browsers."""
+from http.server import ThreadingHTTPServer
+from threading import Thread
+from pathlib import Path
+import sys
+from playwright.sync_api import sync_playwright, expect
+from pulse import Quiet
+
+if len(sys.argv) > 1:
+    url = sys.argv[1]
+else:
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Quiet)
+    Thread(target=server.serve_forever, daemon=True).start()
+    url = f'http://127.0.0.1:{server.server_port}/'
+Path('build').mkdir(exist_ok=True)
+
+
+def capture(p, name):
+    p.screenshot(path=f'build/room-{name}.jpg', quality=88)
+
+
+def visit(browser, link):
+    p = browser.new_page(viewport=dict(width=1080, height=660))
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.on('console', lambda m: print(m.text[:170]) if m.type == 'error' else None)
+    p.goto(link, wait_until='domcontentloaded', timeout=90000)
+    p.wait_for_function('window.campus?.ready && campus.loadedMs', timeout=90000)
+    return p
+
+
+def test(a, other):
+    # A clear patch of open ground for a repeatable two-client test.
+    a.evaluate("""() => {
+        campus.change('walk');
+        Object.assign(campus.state.player,{x:-400,y:-420,z:0,yaw:0});
+        campus.turn(0,campus.state.camera.pitch+.08);
+    }""")
+    a.locator('#roomBtn').click()
+    a.locator('#hostRoom').click()
+    expect(a.locator('#liveCode')).to_be_visible(timeout=25000)
+    code = a.locator('#liveCode').inner_text()
+    a.locator('#playRoom').click()
+    b = visit(other, url+'#room='+code)
+    expect(b.locator('#roomCode')).to_have_value(code)
+    assert b.evaluate('campus.state.room.others.size===0')
+    b.locator('#enterRoom button').click()
+    try:
+        b.wait_for_function('campus.state.room.others.size===1', timeout=27000)
+    except Exception:
+        print('Join failed', b.locator('#roomInfo').text_content())
+        raise
+    a.wait_for_function('campus.state.room.others.size===1')
+    print('Two browsers connected', flush=True)
+    a.keyboard.press('l')
+    expect(a.locator('#roster div')).to_have_count(2)
+    capture(a, 'roster')
+    a.locator('#playRoom').click()
+    for key, mode in [('2','bike'),('4','car'),('3','fly'),('1','walk')]:
+        b.keyboard.press(key)
+        a.wait_for_function('m => campus.state.room.others.get(1)?.mode===m',arg=mode,timeout=8000)
+    a.keyboard.press('v')
+    a.wait_for_timeout(500)
+    a.mouse.click(540,330)
+    a.wait_for_timeout(550)
+    assert b.evaluate('campus.state.hp')==100
+    b.keyboard.press('v')
+    a.wait_for_function('campus.state.room.others.get(1)?.play')
+    for p in [a,b]:
+        p.evaluate("""() => {
+            const {player:p,camera:c,room}=campus.state;
+            const r=[...room.others.values()][0];
+            const angle=Math.atan2(r.x-p.x,r.y-p.y);
+            campus.turn(angle-p.yaw,c.pitch+.09);
+        }""")
+    a.wait_for_timeout(450)
+    capture(a, 'visitors')
+    for sender, target, hp in [(b,a,75),(a,b,75),(a,b,50),(a,b,25),(a,b,0)]:
+        sender.mouse.click(540,330)
+        target.wait_for_function('hp=>campus.state.hp===hp',arg=hp,timeout=4800)
+        sender.wait_for_function('hp=>[...campus.state.room.others.values()][0].hp===hp',arg=hp,timeout=4800)
+        if hp==50:
+            capture(a, 'tag')
+        sender.wait_for_timeout(230)
+    b.wait_for_function('campus.state.hp===100',timeout=6000)
+    a.wait_for_function('campus.state.room.others.get(1)?.safe')
+    a.mouse.click(540,330)
+    b.wait_for_timeout(340)
+    assert b.evaluate('campus.state.hp')==100
+    print('Consent, health, recovery and protection OK',flush=True)
+    # Put a visitor behind the same solid wall used by the single-player test.
+    for i,p in enumerate([a,b]):
+        p.evaluate("""i => {
+           const {player,camera}=campus.state;
+           Object.assign(player,{x:37.192+i*12*Math.sin(2.29),y:-355.478+i*12*Math.cos(2.29),yaw:2.29,z:0});
+           campus.turn(0,camera.pitch+.04);
+        }""",i)
+    a.wait_for_function("campus.state.room.others.get(1)?.x>45 && !campus.state.room.others.get(1).safe")
+    a.wait_for_timeout(750)
+    a.wait_for_function("renderer.stats.requested===0")
+    marks=a.evaluate('renderer.stats.marks')
+    a.mouse.click(540,330)
+    a.wait_for_function('n=>renderer.stats.marks>n',arg=marks,timeout=4000)
+    b.wait_for_timeout(360)
+    assert b.evaluate('campus.state.hp')==100
+    print('Wall occlusion OK',flush=True)
+    for p in [a,b]:
+        assert p.evaluate("document.getElementById('scene').getContext('webgl2').getError()===0")
+    a.keyboard.press('l')
+    a.locator('#leaveRoom').click()
+    b.wait_for_function('campus.state.room.others.size===0',timeout=20000)
+    assert a.evaluate('campus.state.hp===100')
+    assert not errors, errors
+    print('Room closed OK', flush=True)
+
+
+if __name__=='__main__':
+    errors=[]
+    with sync_playwright() as pw:
+        opts=dict(channel='chrome',headless=True,args=['--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader'])
+        a,b=[pw.chromium.launch(**opts) for _ in range(2)]
+        try:
+            test(visit(a,url),b)
+        finally:
+            for browser in [a,b]:
+                for context in browser.contexts:
+                    for page in context.pages:
+                        capture(page,'last-'+('a' if browser==a else 'b'))
+                        print(page.evaluate("""() => {
+                          const {player,mode,camera,room,hp}=campus.state;
+                          return {mode,hp,player,camera,others:room.others.size}
+                        }"""))
+                browser.close()

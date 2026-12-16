@@ -5,9 +5,13 @@ window.createImpacts=function(g,{base,vertex,program,target,cross,unit}){
  const picker=program(vertex,base+`
  in vec3 pt,normal;
  flat in int kind;
+ uniform int visitorId;
  out vec4 color;
  void main(){
   float d=length(pt-eye);
+  if(visitorId>0&&d<63.9){
+   color=vec4(1.,1.,float(visitorId)/255.,1.);return;
+  }
   vec3 n=normalize(cross(dFdx(pt),dFdy(pt)));
   if(dot(n,frontV)>0.)n=-n;
   if(d>63.9 || kind==2 || kind==3 || dot(n,frontV)>-.08){
@@ -82,13 +86,14 @@ window.createImpacts=function(g,{base,vertex,program,target,cross,unit}){
  }
  g.bindVertexArray(null);
  let count=0,slot=0;
- function pick(uniforms,draw,eye,front,time){
+ function pick(uniforms,draw,eye,front,time,tag){
   g.bindFramebuffer(g.FRAMEBUFFER,sample.fbo);g.viewport(0,0,1,1);
   g.disable(g.DITHER);g.clearColor(0,0,0,0);g.clear(g.DEPTH_BUFFER_BIT|g.COLOR_BUFFER_BIT);
   uniforms(picker,false);g.uniform2f(picker.u.proj,.001,.001);
-  draw();
+  draw(picker);
   g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,pixel);
   g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,g.drawingBufferWidth,g.drawingBufferHeight);g.enable(g.DITHER);
+  if(pixel[0]===255&&pixel[1]===255){tag?.(pixel[2]-1);return true}
   const distance=(pixel[0]*256+pixel[1])/1024;
   if(!distance)return false;
   let x=pixel[2]/127.5-1,y=pixel[3]/127.5-1,z=1-Math.abs(x)-Math.abs(y);
