@@ -33,6 +33,8 @@ python -m http.server 8080 --bind 127.0.0.1 --directory build/pages
 
 如已安装 Chrome，可在仓库根目录用 `python -m pip install playwright` 安装测试工具，再执行 `python qa/pages.py`。脚本会临时启动本地服务，检查首屏、四种移动模式、三餐定位和窄屏布局。
 
+`python qa/pulse.py` 检查第一人称界面、模型表面弹孔、音效开关和触屏操作。可在命令后附加网页版地址或离线文件的 `file://` 地址。
+
 ## 可选的模型导出
 
 生成网页之后，在同一环境中运行下面的命令。Blender 导出单独需要 bpy，本版检查使用 bpy 5.3.1。

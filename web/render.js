@@ -257,7 +257,25 @@ void fanstone(vec2 enu,float dst,vec3 grain,inout vec3 tint,inout vec3 N){
  N=normalize(N+fade*vec3(axes*bevel*(rim*.142*(1.-smoothstep(.002,.012,footprint)))+grain.xy*.089,0.));
 }
 `;
-const fragment=base+atmosphere+glazing+plazaStone+`
+// Cast-in-place underpass walls share the grey material in underpasses.py.
+// World-space pores, formwork seams and weathering stay put as the eye moves.
+const concrete=`
+void panelGrain(vec3 pt, vec3 n, float dist2, sampler2D grain, inout vec3 al){
+ if(dist2>625.||abs(n.z)>.2||distance(al,vec3(136.,145.,148.)/255.)>.006)return;
+ vec2 p=vec2(dot(pt.xy,vec2(-n.y,n.x)),pt.z);
+ vec3 rough=texture(grain,p*.48).rgb-.5;
+ vec3 fine=texture(grain,p*1.82).rgb-.5;
+ vec3 drip=texture(grain,p*vec2(.144,.017)).rgb-.5;
+ float leak=noise(p*vec2(2.7,.37))-.5;
+ float s=fract((p.y-.42)/1.35);
+ float joint=1.-smoothstep(.0008,.0045,min(s,1.-s));
+ float base=1.-smoothstep(.1,1.04+leak*.3,p.y);
+ float pits=smoothstep(.29,.47,rough.r);
+ float variation=.12*rough.r+.08*rough.g+.065*rough.b+.14*fine.r+.056*fine.g-.22*pits;
+ variation+=.065*leak+.105*drip.b+.048*drip.g-.16*joint-.12*base;
+ al*=1.+(1.-smoothstep(60.,625.,dist2))*variation;
+}`;
+const fragment=base+atmosphere+glazing+plazaStone+concrete+`
 in vec3 pt, normal, tint;
 flat in int kind;
 uniform highp sampler2DShadow shadow;
@@ -303,6 +321,7 @@ void main(){
  }
  // Painted plaster, stone and metal all retain their source mesh colours.
  if(kind==0&&abs(N.z)<.4&&closeup>0.){
+  panelGrain(pt,N,dst*dst,grainMap,al);
   float pale=smoothstep(.54,.86,al.g);
   float baseDirt=1.-smoothstep(0.,.83+.38*grain,pt.z);
   float runoff=noise(uv*vec2(3.4,.29))-.5;
@@ -419,7 +438,7 @@ void main(){
 
 // Low quality omits the planar reflection pass. Avoiding discard lets the
 // driver reject hidden fragments before running the water/material code.
-const compactF=base+atmosphere+glazing+plazaStone+`
+const compactF=base+atmosphere+glazing+plazaStone+concrete+`
 in vec3 pt,normal,tint;
 flat in int kind;
 uniform highp sampler2DShadow shadow;
@@ -438,6 +457,7 @@ void main(){
  vec2 uv=abs(n.z)>.65?pt.xy:vec2(pt.x+pt.y,pt.z);
  vec3 tex=texture(grainMap,uv*.079).rgb-.5;
  vec3 al=tint;
+ if(kind==0)panelGrain(pt,n,d2,grainMap,al);
  float sunlit=max(0.,dot(n,sun));
  float nearFade=1.-smoothstep(200.,6000.,d2);
  if(kind==2){
@@ -874,7 +894,8 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
 
  g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);
  let key='',lightMatrix,center=[0,0],lastPath='',route,scale=1,timing=[],requested=0;
- const stats={failed};
+ const stats={failed,marks:0};
+ let impacts;
  function render(state){
   frame++;
   const {camera:{x,y,z,yaw,pitch,fov},player,time,rain,mode}=state;
@@ -1074,6 +1095,24 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
   }
   if(reflect)scene(false,true);
   scene();
+  if(state.imprint){
+   const hit=state.imprint;state.imprint=null;
+   impacts??=window.createImpacts(g,{base,vertex,program,target,cross,unit});
+   // Reuse the visible scene batches for a single pixel at the centre.
+   // This pass runs only on a click, never for ordinary campus exploration.
+   const nearby=()=>{
+    g.vertexAttrib4f(3,0,0,0,1);g.vertexAttrib2f(4,1,0);
+    for(const t of tiles)if(t.show&&t.gpu&&t.d<64)draw(t.gpu);
+    for(const a of assets)for(const t of [a,a.lod])if(t?.i&&t.gpu){
+     g.bindVertexArray(t.gpu.vao);g.bindBuffer(B,instances);g.bufferData(B,t.batch.subarray(0,t.i),g.STREAM_DRAW);
+     g.drawArraysInstanced(g.TRIANGLES,0,t.gpu.count,t.i/6)
+    }
+    g.bindVertexArray(null)
+   };
+   if(impacts.pick(uniforms,nearby,eye,front,state.elapsed))hit();
+   stats.marks=impacts.count
+  }
+  impacts?.draw(uniforms);
   if(rain){
    g.disable(g.DEPTH_TEST);g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);
    uniforms(weather,false);g.drawArrays(g.TRIANGLES,0,q>0?3600:1260);

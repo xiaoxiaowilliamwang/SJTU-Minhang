@@ -202,3 +202,27 @@ main .credit{bottom:8px;left:10px;color:#384f4c;text-shadow:0 1px 2px white}
  #speedBtn{font-size:11px;min-width:70px}
  #mobileSpeed{bottom:2px;line-height:16px}
 }
+
+/* Optional first-person view. */
+#pulseBtn{position:absolute;left:147px;top:0;height:50px;padding:0 13px;gap:8px}
+#pulseBtn svg{color:#a33932}
+@media(max-width:1010px){#pulseBtn{left:auto;right:0;top:62px;height:42px}}
+@media(max-width:670px){#pulseBtn{top:110px;height:38px;padding-inline:10px}}
+@media(max-height:500px) and (max-width:670px){#pulseBtn{left:0;right:auto;top:58px}}
+body.shooting #scene{cursor:crosshair}
+body.shooting #hud{z-index:2}
+body.shooting #hud>*:not(.mobile):not(.credit),body.shooting .mobile>*:not(#move){display:none}
+#pulse{position:fixed;inset:0;pointer-events:none}
+#pulse .panel{position:absolute;left:max(16px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));background:#142125ba;border-color:#ffffff42;color:white;padding:2px;pointer-events:auto}
+#pulse kbd{border-color:#ffffff6b}
+#pulseSound[aria-pressed=true]{background:transparent}
+#pulseSound[aria-pressed=true] .off,#pulseSound[aria-pressed=false] .on{display:none}
+#reticle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:3px;height:3px;background:white;border-radius:50%;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000)}
+#reticle:before,#reticle:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:linear-gradient(90deg,white 26%,transparent 26% 74%,white 74%);width:22px;height:1.5px}
+#reticle:after{transform:translate(-50%,-50%) rotate(90deg)}
+#pulseFire{display:none}
+@media(pointer:coarse),(max-width:670px){
+ #pulseFire{display:flex;position:absolute;bottom:max(46px,env(safe-area-inset-bottom));right:max(30px,env(safe-area-inset-right));height:80px;width:80px;pointer-events:auto;touch-action:none;border-radius:50%;border:1px solid #fff9;background:#10252866;color:white}
+ #pulseFire svg{width:38px;height:38px}
+ #pulseFire:active{background:#ffffff66}
+}

@@ -727,7 +727,7 @@ class PlayerController{
   let k=(...codes)=>+codes.some(c=>keys.has(c)),u=k('KeyW','ArrowUp')-k('KeyS','ArrowDown')-joy[1],w=k('KeyD','ArrowRight')-k('KeyA','ArrowLeft')+joy[0],run=k('ShiftLeft','ShiftRight'),fly=state.mode==='fly';
   turn(look[0]*dt*2.3,look[1]*dt*1.6);
   if(state.mode==='car'){driveCar(dt,u,w,k('Space'),run);return}
-  let step=dt*rate()*(run?5.2:limits.walk)/Math.max(1,hypot(u,w));
+  let step=dt*(state.pulse?(run?6.6:4.1):rate()*(run?5.2:limits.walk))/Math.max(1,hypot(u,w));
   if(fly){
    let m=flyRate()*rate()*(run?2.8:1);
    player.z=clamp(player.z+dt*m*(k('KeyE','Space')-k('KeyQ')),1.65,3000);
@@ -1068,6 +1068,19 @@ musicBtn.onclick=e=>{
  if(e.detail)musicBtn.blur(); // Keep Space available for jumping after a pointer click.
  toggleMusic()
 };
+const pulse=window.createPulseGame({
+ canvas:v,player,state,turn,stop,
+ enter(){
+  const hidden=$('hud').hidden;
+  if(state.mode!=='walk')change('walk');else stop();
+  drag=null;$('settings').hidden=true;$('hud').hidden=false;
+  state.pulse=true;state.lens=0;state.detailLens=false;
+  return ()=>{
+   stop();state.pulse=false;$('hud').hidden=hidden;
+   motionLabel();if(nav.target)nav.calc()
+  }
+ }
+});
 // Restore the preference now, but wait for a user gesture before playing.
 try{setMusic(window.localStorage.getItem(musicKey)==='on')}catch{}
 document.addEventListener('pointerup',e=>{
@@ -1092,6 +1105,7 @@ window.addEventListener('keydown',e=>{
  if(e.target===musicBtn&&(e.code==='Space'||e.code==='Enter'))return;
  if(e.code==='KeyB'){e.preventDefault();if(!e.repeat)toggleMusic();return}
  playMusic();
+ if(pulse.key(e)){e.preventDefault();return}
  if(['Minus','Equal','NumpadSubtract','NumpadAdd'].includes(e.code)||e.key==='+'||e.key==='-'){
   e.preventDefault();nudge(['Minus','NumpadSubtract'].includes(e.code)||e.key==='-'?-1:1);return
  }
@@ -1102,16 +1116,18 @@ window.addEventListener('keydown',e=>{
 });
 window.onkeyup=e=>{keys.delete(e.code)};window.onblur=stop;window.onresize=()=>{if(dialog.open)map.fit()};
 let drag;
-v.onpointerdown=e=>{preview.cancel();if(e.button===0&&!document.pointerLockElement){v.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,0]}};
+v.onpointerdown=e=>{if(state.pulse)return pulse.down(e);preview.cancel();if(e.button===0&&!document.pointerLockElement){v.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,0]}};
 v.onpointermove=e=>{
+ if(state.pulse)return pulse.move(e);
  if(document.pointerLockElement===v)turn(e.movementX*.002,e.movementY*.002);
  else if(drag){
   let x=e.clientX-drag[0],y=e.clientY-drag[1];turn(x*.004,y*.004);drag=[e.clientX,e.clientY,drag[2]+hypot(x,y)]
  }
 };
-v.onpointerup=e=>{if(drag&&drag[2]<4&&e.pointerType==='mouse')v.requestPointerLock?.()?.catch(()=>{});drag=null};
-v.onpointercancel=()=>drag=null;
-v.onwheel=e=>{if(state.mode==='walk'){e.preventDefault();state.detailLens=false;state.lens=clamp((state.lens||1.08)*Math.exp(e.deltaY*.0015),.29,1.25)}if(state.mode==='fly')player.z=clamp(player.z*Math.exp(-e.deltaY*.0015),1.65,3000)};
+v.onpointerup=e=>{if(state.pulse)return pulse.up(e);if(drag&&drag[2]<4&&e.pointerType==='mouse')v.requestPointerLock?.()?.catch(()=>{});drag=null};
+v.onpointercancel=e=>{drag=null;if(state.pulse)pulse.up(e)};
+v.oncontextmenu=e=>{if(state.pulse)e.preventDefault()};
+v.onwheel=e=>{if(state.pulse){e.preventDefault();return}if(state.mode==='walk'){e.preventDefault();state.detailLens=false;state.lens=clamp((state.lens||1.08)*Math.exp(e.deltaY*.0015),.29,1.25)}if(state.mode==='fly')player.z=clamp(player.z*Math.exp(-e.deltaY*.0015),1.65,3000)};
 for(let id of ['move','look']){
  let a=$(id),i=a.firstElementChild;
  function track(e){
@@ -1135,6 +1151,11 @@ if(focus&&Object.hasOwn(shots,focus)){setShot(shots[focus]);state.detailLens=!!d
 else if(focus&&landmark(focus)){chosen=landmark(focus);teleport(chosen)}
 else if(qs.has('overview'))overview();else if(!qs.has('lake')){chosen=landmark(qs.has('library')?'w279301643':qs.has('third')?'w279301641':qs.has('west')?'west':qs.has('hall')?'w279301639':'w279309242');teleport(chosen)}
 if(qs.get('qa')==='1')$('qa').hidden=false;
+if(qs.get('play')==='pulse'){
+ // Only the dedicated preview link starts by the wall of the fifth underpass.
+ if(!qs.has('view'))setShot({place:'s4-5',pose:[37.192,-355.478,2.29,.012,1.08]});
+ pulse.open()
+}
 if(['high','mid','low'].includes(qs.get('quality')))$('quality').value=state.quality=qs.get('quality');
 let gl=v.getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info'),gpu=gl.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:gl.RENDERER);
 let prev=0,stamp=-1e6,start=0,count=0,last=0;
@@ -1143,7 +1164,8 @@ function frame(t){
   let dt=prev?Math.min(.115,(t-prev)*.001):.016;prev=t;
   if(!document.querySelector('dialog[open]')){if(preview.active)preview.update(t);else control.update(dt)}
   state.camera=cam.view();state.dt=dt;state.elapsed=t/1000;
-  if(t-stamp>135){
+  if(state.pulse)pulse.frame(state.camera,dt,t);
+  if(!state.pulse&&t-stamp>135){
    stamp=t;nav.tick();map.paint();
    // The dining hall's entrance is closer to the dormitory centroid than its own.
    $('near').textContent=dist(pos(),thirdEntrance)<12?'第三餐饮大楼':
