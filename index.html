@@ -7,7 +7,7 @@
 <title>上海交通大学闵行校区 · 3D 漫游模拟器</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23932332'/%3E%3Cpath d='M4 25H28M8 25V12L16 6L24 12V25M13 25V16H19V25' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
 <meta name="description" content="打开浏览器逛上海交大闵行校区，步行、骑车、开车或飞行。独立制作的开源 3D 校园。">
-<link rel="stylesheet" href="style-c002cb3b4c3e.css">
+<link rel="stylesheet" href="style-9001df7bc2b2.css">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute">
@@ -24,6 +24,7 @@
 <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
 <symbol id="i-map" viewBox="0 0 24 24"><path d="M2 5l7-2 6 3 7-2v15l-7 2-6-3-7 2ZM9 3v15m6-12v15"/></symbol>
 <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M12 2 21 22l-9-5-9 5Z" fill="currentColor"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></symbol>
 </defs></svg>
 <canvas id="scene" aria-label="上海交通大学闵行校区三维场景"></canvas>
 <div id="hud">
@@ -56,6 +57,7 @@
   <button id="helpBtn" title="操作说明">?</button>
 </div>
 </header>
+<button class="panel" id="pulseBtn" title="拿起或收起（V）" aria-keyshortcuts="V"><svg><use href="#i-target"/></svg>射击 <kbd>V</kbd></button>
 <section class="panel" id="settings" hidden>
 <h3>光照</h3><div id="times"></div>
 <label>阴雨天气 <input id="rain" type="checkbox"></label>
@@ -69,6 +71,15 @@
 <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
 <div class="mobile"><div class="pad" id="move"><i></i></div><div class="pad" id="look"><i></i></div><button id="action" class="panel">跳跃</button><button id="extra" class="panel">加速</button></div>
 </div>
+<section id="pulse" aria-label="第一人称射击" hidden>
+ <canvas id="blaster" aria-hidden="true"></canvas>
+ <div id="reticle"></div>
+ <div class="panel">
+  <button id="pulseExit" title="收起（V）">收起 <kbd>V</kbd></button>
+  <button id="pulseSound" aria-label="射击音效" title="射击音效" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 9a4.5 4.5 0 0 1 0 6M19 6a9 9 0 0 1 0 12"/></svg></button>
+ </div>
+ <button id="pulseFire" aria-label="射击"><svg><use href="#i-target"/></svg></button>
+</section>
 <dialog id="tour" aria-labelledby="tourTitle">
 <div class="row"><h2 id="tourTitle">地标直达</h2><small id="viewCount" aria-live="polite"></small><button id="tourMap">全部地点 ›</button><button class="close" aria-label="关闭">×</button></div>
 <input type="search" id="viewQuery" aria-label="搜索漫游视角" autocomplete="off" placeholder="搜索地点或区域，如思源门、燕云亭、主图书馆">
@@ -101,6 +112,7 @@
 <dt>G</dt><dd>搜索地标，按回车直达</dd>
 <dt>M / R</dt><dd>打开地图 / 回到思源湖南岸</dd>
 <dt>B</dt><dd>开启或关闭背景音乐，也可点击右上角的扬声器</dd>
+<dt>V</dt><dd>拿起或收起。左键射击，按住可连发，右键聚焦。按 Esc 释放鼠标。手机滑动转向，按住准星按钮射击。</dd>
 <dt>H / F</dt><dd>隐藏界面 / 切换全屏</dd>
 </dl>
 <p>本项目为校园模型预览。导航只沿已收录道路计算，终点为附近的路网节点。建筑高度、入口和景观存在估算，不能用于实地导航。</p>
@@ -127,6 +139,10 @@ window.addEventListener('error',function(event){
 <audio id="bgm" src="lakeside-c42d9b70e058.mp3" loop preload="none"></audio>
 <script src="data-84cc3682e19f.js"></script>
 <script src="tiles-398b3e408443.js"></script>
-<script src="render-c12d29d5650e.js"></script>
-<script src="app-e31ba8c705fb.js"></script>
+<script src="impacts-14bd392a6091.js"></script>
+<script src="render-711a11205077.js"></script>
+<script src="blasters-7b2fd727699a.js"></script>
+<script src="pulse-sound-0fe63b25093c.js"></script>
+<script src="pulse-8d57b58fda57.js"></script>
+<script src="app-bc537087d11d.js"></script>
 </body></html>
