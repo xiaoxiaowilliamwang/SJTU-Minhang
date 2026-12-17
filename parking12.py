@@ -379,6 +379,48 @@ def _plots():
 
 
 
+# Interactive vehicles use selected empty, painted bays. Indices are
+# (row, bay, bank), using the same geometry as the static parking markings.
+PLAYABLE_BAYS = {
+    GATE[0]:((0,1,0),(0,12,0)),
+    LIB_EAST:((0,5,0),(0,13,0)),
+    LIB_WEST:((0,8,0),(0,22,0)),
+    GYM:((0,3,0),(0,12,0)),
+    GYM_SOUTH:((0,1,0),(1,7,0)),
+    'w1213372090':((0,4,0),(2,4,0)),
+    'w539787324':((0,1,0),(0,12,0)),
+    LAW:((0,1,0),(1,5,0)),
+    ELECTRONICS_SOUTH:((0,9,0),(0,19,0)),
+    ADMIN:((0,3,0),(3,9,0)),
+}
+
+
+def interactive_bays(data):
+    """Return fixed world poses for the additional drivable cars."""
+    areas={item['id']:shape(item) for item in data['areas'] if item['kind']=='parking'}
+    plots={**_plots(),**{key:((*GATE_XY,GATE_ANGLE),[r]) for key,r in COURT}}
+    result=[]
+    for key,bays in PLAYABLE_BAYS.items():
+        (x,y,angle),rows=plots[key]
+        c,s=cos(angle),sin(angle)
+        for row_id,bay,bank in bays:
+            r=rows[row_id]
+            token=r.bays[bay]
+            assert token[bank]=='.' and r.depth/len(token)>=4.74 and r.pitch>=2.16,(key,row_id,bay,bank)
+            u=r.pitch*(bay+.5)
+            v=r.depth*((bank+.5)/len(token)-.5)
+            local_x,local_y=r.xy(u,v)
+            world_x=x+c*local_x-s*local_y
+            world_y=y+s*local_x+c*local_y
+            direction=(-1 if bank==0 else 1) if r.through else r.side
+            heading=angle+r.bearing(u)+direction*pi/2
+            footprint=outline(cars12.name('w'),(world_x,world_y,0,heading,1))
+            assert areas[key].covers(Polygon(footprint)),(key,row_id,bay,bank)
+            yaw=(pi/2-heading+pi)%tau-pi
+            result.append(dict(lot=key,x=round(world_x,5),y=round(world_y,5),yaw=round(yaw,6)))
+    return result
+
+
 def replaces(area_id):
     return area_id in GATE or area_id==CLINIC or area_id in _plots()
 

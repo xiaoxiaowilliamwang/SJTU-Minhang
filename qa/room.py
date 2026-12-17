@@ -178,6 +178,41 @@ def combat_car(driver, walker):
     print('Fixed touring vehicles and 5-point shots against occupied and parked cars OK',flush=True)
 
 
+def parking_bay(driver, watcher):
+    # Pick an added bay in the B Administration Building lot. The moving
+    # vehicle and the released parking position must agree in both clients.
+    car = driver.evaluate("""() => {
+        const car=campus.state.cars.find(car=>car.play && car.lot==='w130800183');
+        for(const side of [1,-1]){
+            const x=car.x+side*1.58*Math.cos(car.yaw), y=car.y-side*1.58*Math.sin(car.yaw);
+            const z=campus.collision.floor(x,y);
+            if(z<0)continue;
+            Object.assign(campus.state.player,{x,y,z,yaw:car.yaw});
+            return car;
+        }
+    }""")
+    assert car is not None
+    expect(driver.locator('#battleBoard')).to_be_visible()
+    driver.keyboard.press('e')
+    driver.wait_for_function('id=>campus.state.vehicle===id',arg=car['id'])
+    watcher.wait_for_function('id=>campus.state.cars[id].driver===0',arg=car['id'])
+    driver.keyboard.down('w')
+    try:
+        driver.wait_for_function("""car=>Math.hypot(car.x-campus.state.player.x,
+            car.y-campus.state.player.y)>5""",arg=car,timeout=9000)
+    finally:
+        driver.keyboard.up('w')
+    driver.keyboard.press('e')
+    driver.wait_for_function('campus.state.mode==="walk" && campus.state.vehicle===null')
+    parking = driver.evaluate('id=>campus.state.cars[id]',car['id'])
+    watcher.wait_for_function("""p=>{
+        const remote=campus.state.cars[p.id];
+        return remote.driver===null && remote.x===p.x && remote.y===p.y
+    }""",arg=parking)
+    assert len(watcher.evaluate('campus.state.cars.filter(car=>car.play)'))==27
+    print('Added parking bay, departure, and shared vehicle position OK',flush=True)
+
+
 def test(a, other):
     # A clear patch of open ground for a repeatable two-client test.
     a.evaluate("""() => {
@@ -338,6 +373,7 @@ def test(a, other):
     a.wait_for_function("renderer.stats.healthBars===1 && !campus.state.arena.effects.length",timeout=11000)
     print('Both equipment slots, smoke, cooldown and synced health OK',flush=True)
     combat_car(a,b)
+    parking_bay(a,b)
     for p in [a,b]:
         assert p.evaluate("document.getElementById('scene').getContext('webgl2').getError()===0")
     a.keyboard.press('l')

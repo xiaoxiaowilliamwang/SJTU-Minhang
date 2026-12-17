@@ -495,10 +495,13 @@ class CarLanes{
  }
 }
 // Both modes use the same validated parking bays, with independent vehicles.
-const combatSpawns=[
+const originalSpawns=[
  [-400,-420,0],[-517,-310,0],[-119,413,Math.PI/2],[317,-175,.354],
  [288,309,0],[-771,263,0],[790,-78,0]
-].map(([x,y,yaw])=>({x,y,yaw,z:Math.max(0,collision.floor(x,y)),play:true}));
+].map(([x,y,yaw])=>({x,y,yaw}));
+const combatSpawns=[...originalSpawns,...d.interactiveParking].map(pose=>({
+ ...pose,z:Math.max(0,collision.floor(pose.x,pose.y)),play:true
+}));
 const vehicleSpawns=[...combatSpawns,...combatSpawns.map(car=>({...car,play:false}))];
 function canBoardCar(person,car){
  const distance=hypot(person.x-car.x,person.y-car.y);
@@ -1039,13 +1042,27 @@ class CampusMap{
     boxes.push({x:X,y:Y,w:W,o})
    }
   }
+  const vehicleMarkers=[];
   for(const car of state.cars||[]){
    if(car.play!==!!state.pulse||car.driver!=null||!car.hp)continue;
-   const X=px(car.x),Y=py(car.y);
-   if(X<7||X>w-7||Y<7||Y>h-7)continue;
+   const x=px(car.x),y=py(car.y);
+   if(x<7||x>w-7||y<7||y>h-7)continue;
+   const nearby=s<1&&vehicleMarkers.find(mark=>hypot(x-mark.x,y-mark.y)<17);
+   if(nearby){
+    nearby.x+=(x-nearby.x)/(nearby.count+1);
+    nearby.y+=(y-nearby.y)/(nearby.count+1);
+    nearby.count++
+   }else vehicleMarkers.push({x,y,count:1})
+  }
+  for(const {x,y,count} of vehicleMarkers){
+   const wide=count>1,halfWidth=wide?count>9?16:13:7;
+   const left=clamp(x-halfWidth,1,w-2*halfWidth-1),top=y-6;
    c.fillStyle='#286758';c.strokeStyle='white';c.lineWidth=1.4;
-   c.beginPath();c.roundRect(X-7,Y-6,14,12,3);c.fill();c.stroke();
-   c.fillStyle='white';c.fillRect(X-4,Y-1,8,4);c.fillRect(X-2.8,Y-3,5.6,2.2);
+   c.beginPath();c.roundRect(left,top,2*halfWidth,12,3);c.fill();c.stroke();
+   c.fillStyle='white';c.fillRect(left+3,y-1,8,4);c.fillRect(left+4.2,y-3,5.6,2.2);
+   if(wide){
+    c.font='700 9px system-ui';c.fillText(String(count),left+14,y+.5)
+   }
   }
   const badges=friends?.size?friendMarkers(px,py,w,h,full):[];
   if(full)this.badges=badges;

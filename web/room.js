@@ -376,7 +376,15 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,enterCar,
    players.push({...publicPose,carHp:p.vehicle==null?carCapacity:cars[p.vehicle].hp})
   }
   const effects=arena.snapshot();
-  const fleet=cars.map(({restoreAt,...car})=>car);
+  // Clients rebuild unchanged bays from the same fixed poses. Send cars
+  // whose position, occupancy or durability differs from that starting state.
+  const fleet=[];
+  for(const car of cars){
+   const start=spawns[car.id];
+   if(car.driver==null&&car.hp===carCapacity&&car.x===start.x&&car.y===start.y&&car.z===start.z&&car.yaw===start.yaw)continue;
+   const {id,x,y,z,yaw,play,hp,driver}=car;
+   fleet.push({id,x,y,z,yaw,play,hp,driver})
+  }
   for(const [id,c] of links)if(members.has(id))send(c,{you:id,players,effects,fleet});
   sync()
  }
@@ -463,15 +471,20 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,enterCar,
   if(Number.isInteger(m?.carHit)){notice(m.carHit?'命中车辆 · −'+([carBulletDamage,25,50].includes(m.points)?m.points:carBulletDamage):'车辆已摧毁');return}
   if(m?.carPush&&lastWorld){receivePush(m.carPush);return}
   if(Number.isInteger(m?.hit)){notice(m.hit?'命中  ·  −'+(m.points===50?50:25):'对方正在恢复');return}
-  if(!Array.isArray(m?.fleet)||m.fleet.length!==spawns.length||
-     !m.fleet.every((car,id)=>car?.id===id&&car.play===spawns[id].play&&[car.x,car.y,car.z,car.yaw].every(Number.isFinite)&&
-      Number.isInteger(car.hp)&&car.hp>=0&&car.hp<=carCapacity&&
-      (car.driver==null||Number.isInteger(car.driver)&&car.driver>=0&&car.driver<6)))return;
+  if(!Array.isArray(m?.fleet)||m.fleet.length>spawns.length)return;
+  const fleet=new Map;
+  for(const car of m.fleet){
+   if(!Number.isInteger(car?.id)||!spawns[car.id]||fleet.has(car.id)||
+      car.play!==spawns[car.id].play||![car.x,car.y,car.z,car.yaw].every(Number.isFinite)||
+      !Number.isInteger(car.hp)||car.hp<0||car.hp>carCapacity||
+      car.driver!=null&&(!Number.isInteger(car.driver)||car.driver<0||car.driver>=6))return;
+   fleet.set(car.id,car)
+  }
   if(!Array.isArray(m?.players)||m.players.length>6||!m.players.every(p=>valid(p)&&
     Number.isInteger(p.id)&&p.id>=0&&p.id<6&&Number.isInteger(p.hp)&&p.hp>=0&&p.hp<=100&&
     Number.isInteger(p.carHp)&&p.carHp>=0&&p.carHp<=carCapacity&&
     (p.vehicle==null?p.mode!=='car':Number.isInteger(p.vehicle)&&
-     m.fleet[p.vehicle]?.driver===p.id&&p.mode==='car'&&p.play===m.fleet[p.vehicle].play)))return;
+     fleet.get(p.vehicle)?.driver===p.id&&p.mode==='car'&&p.play===fleet.get(p.vehicle).play)))return;
   const next=new Map(m.players.map(p=>[p.id,p]));
   if(!next.has(0)||!next.has(m.you)||!m.you||next.size!==m.players.length)return;
   if(lastWorld&&me!==m.you)return;
@@ -484,7 +497,7 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,enterCar,
   }
   lastWorld=performance.now();
   members.clear();for(const [id,p] of next)members.set(id,p);
-  cars.splice(0,cars.length,...m.fleet);
+  cars.splice(0,cars.length,...spawns.map((_,id)=>Object.assign(resetCar(id),fleet.get(id))));
   arena.receive(m.effects);
   sync()
  }

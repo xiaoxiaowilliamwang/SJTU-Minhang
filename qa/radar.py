@@ -22,7 +22,7 @@ def check(browser, mobile=False):
         window.positions=()=>{
             const points=[];
             c.fillText=(s,...args)=>{
-                if(/^[1-6]$/.test(s)){
+                if(/^[1-6]$/.test(s) && args[0]===0 && args[1]===.5){
                     const m=c.getTransform();
                     points.push([s,m.e/devicePixelRatio,m.f/devicePixelRatio])
                 }

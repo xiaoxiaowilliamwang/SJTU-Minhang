@@ -183,6 +183,7 @@ if __name__=='__main__':
     d['site10Solids'].extend(lee8.entrance_obstacles())
     # Walking and routing use the actual silhouettes of accepted car poses.
     d['site10Solids'].extend(parking12.obstacles())
+    d['interactiveParking']=parking12.interactive_bays(d)
     d['site10Solids'].extend(wucourt12.obstacles())
     instances=json.loads((ROOT/'build/instances.json').read_text())
     d['site10Solids'].extend(cyclecourts12.obstacles(instances))
