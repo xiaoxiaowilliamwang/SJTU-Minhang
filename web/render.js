@@ -1447,7 +1447,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
     const width=Math.max(32,Math.min(86,470/d));
     g.uniform2f(bar.u.size,2*width/canvas.clientWidth,16/canvas.clientHeight);
     g.uniform3f(bar.u.anchor,r.x,r.y,r.z+2.02);
-    g.uniform3f(bar.u.health,r.hp/100,+r.safe,+r.play);
+    g.uniform3f(bar.u.health,(r.mode==='car'?r.carHp:r.hp)/100,+r.safe,+(r.mode==='car'));
     g.drawArrays(g.TRIANGLE_STRIP,0,4)
    }
   }

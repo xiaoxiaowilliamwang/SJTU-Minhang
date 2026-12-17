@@ -273,8 +273,8 @@ body.shooting.withFriends #mini{width:180px;height:140px}
 #roomRoute::before{content:"";width:8px;height:8px;border-radius:50%;background:#2b9776}
 #roomRoute.wait{color:#99601f}
 #roomRoute.wait::before{background:#d68936}
-#vitals,#roomNotice{position:fixed;z-index:4;color:#fff;background:#132427d9;border:1px solid #ffffff38;box-shadow:0 3px 12px #102d3426;border-radius:13px;backdrop-filter:blur(14px)}
-#vitals,#roomNotice{pointer-events:none;left:50%;transform:translateX(-50%);white-space:nowrap}
+#vitals,#roomNotice,#recovery{position:fixed;z-index:4;color:#fff;background:#132427d9;border:1px solid #ffffff38;box-shadow:0 3px 12px #102d3426;border-radius:13px;backdrop-filter:blur(14px)}
+#vitals,#roomNotice,#recovery{pointer-events:none;left:50%;transform:translateX(-50%);white-space:nowrap}
 #vitals{display:flex;align-items:center;gap:8px;padding:6px 13px;bottom:max(20px,env(safe-area-inset-bottom));font-size:17px;font-variant-numeric:tabular-nums;--life:#64e5ad}
 #vitals span{color:var(--life)}
 body.shooting #vitals{border-left:3px solid var(--life);font-size:20px;letter-spacing:.02em}
@@ -284,6 +284,7 @@ body.shooting #vitals i{border-radius:1px;mask-image:repeating-linear-gradient(9
 #hpNote{font-size:12px}
 #hpNote:empty{display:none}
 #roomNotice{bottom:24%;padding:8px 16px;font-weight:600}
+#recovery{bottom:13%;padding:8px 16px;font-weight:600}
 @media(min-width:1011px){body.connected #hint{bottom:65px}}
 @media(max-width:670px){
  body.shooting #vitals{font-size:14px;bottom:max(9px,env(safe-area-inset-bottom));padding:4px 9px;gap:5px}
@@ -349,3 +350,9 @@ body.shooting #vitals i{border-radius:1px;mask-image:repeating-linear-gradient(9
  #hub #pacePanel .paceTrack button{width:27px}
 }
 @media(max-width:340px){.shooting #menuBtn b{display:none}}
+
+body.battleDriving #scene{cursor:default}
+body.battleDriving :is(#blaster,#reticle,#pulseFire,#belt .slots,#belt #itemInfo,#belt #pulseReload){display:none}
+body.battleDriving.shooting .mobile :is(#look,#action,#extra){display:grid}
+#battleDrive{display:flex;align-items:center;gap:10px;padding:3px 5px}
+#battleExitCar{padding:4px 8px;border-radius:5px;background:#fff2}

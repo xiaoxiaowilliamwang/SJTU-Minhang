@@ -1,7 +1,7 @@
 'use strict';
 // The view model lives on a transparent canvas. Impact marks are drawn in the
 // scene's own depth buffer, so the player can move past them or cover them up.
-window.createPulseGame=function({canvas,player,state,turn,enter}){
+window.createPulseGame=function({canvas,player,state,turn,enter,exitCar}){
  const $=id=>document.getElementById(id),layer=$('pulse'),prop=$('blaster'),fire=$('pulseFire');
  const sound=window.createPulseSound(),soundKey='sjtu.pulse.sound';
  const capacity=30,reloadSeconds=1.35,reloadBtn=$('pulseReload');
@@ -18,7 +18,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
  }
  function resetInput(){held=queued=focus=false;drag=null}
  function select(item){
-  if(!state.pulse||!state.hp||state.slot===item)return;
+  if(!state.pulse||state.mode==='car'||!state.hp||state.slot===item)return;
   resetInput();state.slot=item;swap=.76;gesture=1;kick=flash=zoom=0;
   for(const b of slots)b.setAttribute('aria-pressed',Number(b.dataset.slot)===item);
   reloadBtn.hidden=item!==1;$('itemInfo').hidden=item===1;
@@ -31,7 +31,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
   reloadBtn.disabled=ammo===capacity||reloadLeft>0
  }
  function reload(){
-  if(!state.pulse||state.hp===0||state.slot!==1||ammo===capacity||reloadLeft)return;
+  if(!state.pulse||state.mode==='car'||state.hp===0||state.slot!==1||ammo===capacity||reloadLeft)return;
   queued=false;reloadLeft=reloadSeconds;showAmmo()
  }
  function open(){
@@ -43,18 +43,20 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
   kick=flash=zoom=cooldown=0;swap=1;
   reloadLeft=0;
   if(ammo)showAmmo();else reload();
+  if(audio&&state.mode==='car')sound.enable(true);
   syncSound();document.body.classList.add('shooting');layer.hidden=false
  }
  function close(){
   if(!state.pulse||!state.hp)return;
   select(1);
   resetInput();sound.stop();model.clear();state.imprint=null;
-  layer.hidden=true;document.body.classList.remove('shooting');leave();leave=null
+  layer.hidden=true;document.body.classList.remove('shooting','battleDriving');leave();leave=null
  }
  function key(e){
   if(state.hp===0)return true;
   if(e.code==='KeyV'){if(!e.repeat)state.pulse?close():open();return true}
   if(!state.pulse)return false;
+  if(state.mode==='car'&&e.code==='KeyE'){if(!e.repeat)exitCar();return true}
   if(e.code==='KeyR'){if(!e.repeat)reload();return true}
   if(/^(Digit|Numpad)[0-9]$/.test(e.code)){
    const item=+e.code.at(-1);
@@ -66,6 +68,13 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
   return e.code==='KeyH'
  }
  function frame(cam,dt,t){
+  const driving=state.mode==='car';
+  document.body.classList.toggle('battleDriving',driving);
+  $('battleDrive').hidden=!driving;
+  if(driving){
+   resetInput();state.imprint=null;zoom=0;
+   return
+  }
   if(!state.hp){
    resetInput();state.imprint=null;
    kick=flash=zoom=0;gesture=1;lastPitch=null;swap=1;
@@ -108,7 +117,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
   model.draw({item,gesture,time:t/1000,dt,move,dx,dy,kick,flash,swap:Math.max(swap,lower),zoom,night:state.time==='20:00'})
  }
  function trigger(){
-  if(!state.hp)return;
+  if(!state.hp||state.mode==='car')return;
   if(audio)sound.enable(true);
   held=true;queued=state.slot!==1||!reloadLeft
  }
@@ -126,7 +135,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
  function up(e){if(drag?.id===e.pointerId)drag=null}
  // Mouse events carry independent left and right button transitions.
  canvas.addEventListener('mousedown',e=>{
-  if(!state.pulse||!state.hp||e.sourceCapabilities?.firesTouchEvents)return;
+  if(!state.pulse||!state.hp||state.mode==='car'||e.sourceCapabilities?.firesTouchEvents)return;
   if(e.button===2)focus=true;
   else if(e.button===0)trigger();
   else return;
@@ -155,6 +164,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter}){
  fire.onlostpointercapture=e=>{held=false;up(e)};
  $('pulseBtn').onclick=open;$('pulseExit').onclick=close;
  reloadBtn.onclick=reload;
+ $('battleExitCar').onclick=exitCar;
  $('pulseSound').onclick=()=>{
   audio=!audio;syncSound();sound.enable(audio);
   try{localStorage.setItem(soundKey,audio?'on':'off')}catch{}

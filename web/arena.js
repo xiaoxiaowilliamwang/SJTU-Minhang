@@ -13,7 +13,7 @@ window.createArena=function(state,collision){
   return true
  }
  function emit(p,item,tilt,owner){
-  if(!p.play||!p.hp||![2,3].includes(item)||!Number.isFinite(tilt))return;
+  if(!p.play||p.mode!=='walk'||!p.hp||![2,3].includes(item)||!Number.isFinite(tilt))return;
   const length=Math.min(15,Math.max(2,8+tilt*10)),start=now();
   const e={id:++serial,item,owner,start,t:0,x:p.x,y:p.y,z:p.z+.4,ax:p.x,ay:p.y,az:p.z+1.38};
   for(let d=.22;d<=length;d+=.22){
@@ -34,12 +34,13 @@ window.createArena=function(state,collision){
   for(let i=effects.length-1;i>=0;i--){
    const e=effects[i],t=age(e);
    e.t=t;
-   if(t>.72&&!e.played){
+   const crash=e.item===4,ignition=crash?0:.72;
+   if(t>=ignition&&!e.played){
     e.played=true;
-    if(state.pulse&&t<1.15&&Math.hypot(state.player.x-e.x,state.player.y-e.y)<36)
-     arena.audio?.(e.item)
+    if(state.pulse&&t<ignition+.43&&Math.hypot(state.player.x-e.x,state.player.y-e.y)<36)
+     arena.audio?.(crash?2:e.item)
    }
-   if(t>(e.item===2?1.9:8.2))effects.splice(i,1)
+   if(t>(e.item===3?8.2:1.9))effects.splice(i,1)
   }
  }
  function resolve(players,impact){
@@ -63,7 +64,7 @@ window.createArena=function(state,collision){
   const old=new Map(effects.map(e=>[e.id,e]));
   effects.length=0;
   for(const p of list){
-   if(!p||![2,3].includes(p.item)||![p.id,p.x,p.y,p.z,p.ax,p.ay,p.az,p.t].every(Number.isFinite))continue;
+   if(!p||![2,3,4].includes(p.item)||![p.id,p.x,p.y,p.z,p.ax,p.ay,p.az,p.t].every(Number.isFinite))continue;
    const {id,item,x,y,z,ax,ay,az,t}=p;
    if(t<0||t>9)continue;
    effects.push(old.get(id)||{id,item,x,y,z,ax,ay,az,t,start:now()-t*1000})
@@ -79,6 +80,9 @@ window.createArena=function(state,collision){
   })
  }
  const arena=state.arena={effects,frame,resolve,use,snapshot,receive,obscures,delays,
+  burstCar({x,y,z}){
+   effects.push({id:++serial,item:4,x,y,z:z+.35,ax:x,ay:y,az:z,start:now(),t:0})
+  },
   reset(){effects.length=0},
   remaining:item=>Math.max(0,ready[item]-now()),
   launch(p,item,tilt){emit(p,item,tilt,p.id)}
@@ -145,19 +149,20 @@ window.createArenaFX=function(g,base,program){
   }
   let inside=0;
   for(const e of list){
-   const {x,y,z,item}=e,t=e.t-.72;
+   const {x,y,z,item}=e,t=e.t-(item===4?0:.72);
    if(t<0){
     if(e.t<.078)continue;
     const f=(e.t-.078)/.642;
     puff(e.ax+(x-e.ax)*f,e.ay+(y-e.ay)*f,e.az+(z-e.az)*f+6*f*(1-f),.116,item-2,Math.min(1,f*12),12*f);
     continue
    }
-   if(item===2){
+   if(item===2||item===4){
+    const scale=item===4?1.4:1;
     for(let i=0;i<11;i++){
-     const a=i*2.4,r=(.9+i*.16)*Math.min(1,t*2.7);
+     const a=i*2.4,r=scale*(.9+i*.16)*Math.min(1,t*2.7);
      puff(x+r*Math.sin(a),y+r*Math.cos(a),z+.18+t*(.49+i*.09),.35+t*.96,4,.69*(1-t/.99),i)
     }
-    puff(x,y,z+.54,1.18+3*t,2,1-t/.46);
+    puff(x,y,z+.54,scale*(1.18+3*t),2,1-t/.46);
     for(let i=0;i<32;i++){
      const a=i*2.4,r=t*(2+i%9);
      puff(x+r*Math.sin(a),y+r*Math.cos(a),z+t*(i%7)-t*t*5,.026+.016*(i%3),2,1-t/.66)

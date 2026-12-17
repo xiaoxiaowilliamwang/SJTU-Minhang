@@ -47,14 +47,16 @@ def car_contact(driver, walker):
     walker.wait_for_function("[...campus.state.room.others.values()][0]?.mode==='car'")
     driver.keyboard.down('w')
     try:
-        expect(walker.locator('#roomNotice')).to_contain_text('被汽车碰到', timeout=9000)
+        walker.wait_for_function('campus.state.hp===0',timeout=9000)
     finally:
         driver.keyboard.up('w')
-    walker.wait_for_function('campus.state.player.y > -414.5')
+    expect(walker.locator('#recovery')).to_contain_text('倒地')
+    expect(walker.locator('#vitals')).to_be_hidden()
+    walker.wait_for_function('campus.state.fall===1')
+    driver.wait_for_function('[...campus.state.room.others.values()][0]?.fall===1')
     expect(driver.locator('#hint')).to_contain_text('已刹车')
     assert driver.evaluate("campus.state.player.y < -417 && campus.state.hp===100")
-    assert walker.evaluate("campus.state.hp===100")
-    expect(walker.locator('#vitals')).to_be_hidden()
+    walker.wait_for_function('campus.state.hp===100', timeout=6500)
 
     # From the other side, a pedestrian cannot walk through a parked car.
     walker.evaluate("""() => {
@@ -76,6 +78,54 @@ def car_contact(driver, walker):
         return gap>=2.60 && gap<2.85
     }""")
     driver.keyboard.press('1')
+
+
+def combat_car(driver, walker):
+    driver.keyboard.press('v')
+    driver.evaluate("""() => Object.assign(campus.state.player,{x:-400,y:-420,z:0,yaw:0})""")
+    driver.keyboard.press('4')
+    driver.keyboard.press('v')
+    expect(driver.locator('#carDurability')).to_have_text('100')
+    expect(driver.locator('#belt .slots')).to_be_hidden()
+    assert driver.evaluate("campus.state.pulse && campus.state.mode==='car'")
+    walker.keyboard.press('1')
+    walker.evaluate("""() => Object.assign(campus.state.player,{x:-400,y:-415,z:0,yaw:Math.PI})""")
+    driver.wait_for_function("[...campus.state.room.others.values()][0]?.goal.y===-415")
+    walker.wait_for_function("[...campus.state.room.others.values()][0]?.mode==='car'")
+    driver.keyboard.down('w')
+    try:
+        walker.wait_for_function('campus.state.hp===50',timeout=9000)
+    finally:
+        driver.keyboard.up('w')
+    driver.wait_for_function('[...campus.state.room.others.values()][0]?.hp===50')
+    assert driver.evaluate('campus.state.hp===25 && campus.state.carHp===100')
+
+    walker.evaluate("""() => {
+        const {player,camera,room}=campus.state;
+        const car=[...room.others.values()][0];
+        const heading=Math.atan2(car.x-player.x,car.y-player.y);
+        const pitch=Math.atan2(car.z+.8-camera.z,Math.hypot(car.x-player.x,car.y-player.y));
+        campus.turn(heading-player.yaw,camera.pitch-pitch);
+    }""")
+    for p in (driver,walker):
+        p.evaluate("""() => {
+            window.sawCarBurst=false;
+            const timer=setInterval(()=>{
+                if(campus.state.arena.effects.some(e=>e.item===4)){
+                    window.sawCarBurst=true;clearInterval(timer);
+                }
+            },25);
+        }""")
+    for hp in (75,50,25,0):
+        walker.mouse.click(540,330)
+        driver.wait_for_function('hp=>campus.state.carHp===hp',arg=hp,timeout=6000)
+        walker.wait_for_timeout(200)
+    for p in (driver,walker):
+        p.wait_for_function("window.sawCarBurst",timeout=6000)
+    driver.wait_for_function("campus.state.mode==='walk' && campus.state.pulse && campus.state.hp===25")
+    walker.wait_for_function("[...campus.state.room.others.values()][0]?.mode==='walk'")
+    expect(driver.locator('#blaster')).to_be_visible()
+    print('Combat impact, separate durability, shared explosion and exit OK',flush=True)
 
 
 def test(a, other):
@@ -129,7 +179,7 @@ def test(a, other):
         a.wait_for_function('m => campus.state.room.others.get(1)?.mode===m',arg=mode,timeout=8000)
     car_contact(a,b)
     car_contact(b,a)
-    print('Host and guest cars stop on contact, nudge a walking player, and block walking through a parked car',flush=True)
+    print('Host and guest cars cause a fall in touring. Recovery and parked-car collision OK',flush=True)
     for i,p in enumerate((a,b)):
         p.evaluate("""i => Object.assign(campus.state.player,
             {x:-400,y:-420+i*5,z:0,yaw:i*Math.PI})""",i)
@@ -237,6 +287,7 @@ def test(a, other):
     assert a.evaluate('campus.state.hp')==25
     a.wait_for_function("renderer.stats.healthBars===1 && !campus.state.arena.effects.length",timeout=11000)
     print('Both equipment slots, smoke, cooldown and synced health OK',flush=True)
+    combat_car(a,b)
     for p in [a,b]:
         assert p.evaluate("document.getElementById('scene').getContext('webgl2').getError()===0")
     a.keyboard.press('l')

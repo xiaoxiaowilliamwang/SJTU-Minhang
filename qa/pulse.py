@@ -115,9 +115,18 @@ def mobile(p):
     p.locator('#menuBtn').tap()
     p.locator('#pulseExit').tap()
     expect(p.locator('#pulse')).to_be_hidden()
+    p.evaluate("Object.assign(campus.state.player,{x:-400,y:-420,z:0,yaw:0})")
+    p.locator('#menuBtn').tap()
+    p.locator('#hub [data-mode="car"]').tap()
     p.locator('#menuBtn').tap()
     p.locator('#pulseBtn').tap()
-    expect(p.locator('#pulse')).to_be_visible()
+    expect(p.locator('#battleDrive')).to_be_visible()
+    expect(p.locator('#action')).to_have_text('刹车')
+    expect(p.locator('#action')).to_be_visible()
+    expect(p.locator('#pulseFire')).to_be_hidden()
+    p.locator('#battleExitCar').tap()
+    expect(p.locator('#pulseFire')).to_be_visible()
+    assert p.evaluate("campus.state.pulse && campus.state.mode==='walk'")
 
 
 if __name__ == '__main__':
