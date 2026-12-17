@@ -20,7 +20,7 @@
 
 按 **V** 在游览和对战之间切换。游览时数字键 1–4 切换交通方式。进入对战时结束导航，锁定步行，保留联机小雷达，暂停大地图和传送功能。此时 **1** 选择主武器，**2** 选择手榴弹，**3** 选择烟雾弹。手机可点右上角的装备栏。可[直接体验对战模式](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?play=pulse)。
 
-网页版按 **G** 搜「桥洞」可选择 S4 沿线的五处通道。也可以直接查看[子衿街 3 号通道](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=s4-3)、[凯旋门石狮子](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=lion)、[仰思坪的「百岁雄风」](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=eagle)，或[俯瞰二餐北侧的东15和东16](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=east15-16)。这些更新已包含在源码中，早期发布的下载包保留原版本。
+网页版按 **G** 搜「桥洞」可选择 S4 沿线的五处通道。也可以直接查看[宣怀大道通道](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=s4-3)、[凯旋门石狮子](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=lion)、[仰思坪的「百岁雄风」](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=eagle)，或[俯瞰二餐北侧的东15和东16](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?view=east15-16)。这些更新已包含在源码中，早期发布的下载包保留原版本。
 
 网页版按位置加载场景，初次访问建议连接 Wi-Fi。打开左上角菜单或按 **Tab**，在「画质」一栏选择自动、流畅、均衡或高清，切换后立即生效。画面卡顿时可以试试[流畅档](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?quality=low)。GitHub 的绿色 Code 按钮下载的是源码，预生成的场景请从上方链接下载。
 

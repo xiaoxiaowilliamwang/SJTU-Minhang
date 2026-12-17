@@ -2,11 +2,12 @@
 Axes from the survey, portals and sections estimated from the five reference photos.
 The same cross-sections define the pavement, walking surfaces and pier footprints.
 """
-from math import cos, sin, pi, tau, ceil, dist
+from math import cos, sin, pi, ceil, dist
 from random import Random
 from shapely import Polygon, Point, union_all
 from buildings import Frame, Batch, BOX
 from environment import Kit
+from gateletters12 import row, relief
 
 # Origin, heading, half span along the road, clear half width, approach, headroom.
 SECTIONS = [
@@ -16,7 +17,8 @@ SECTIONS = [
     ((-74.781,-89.527),  .324447, 15.6, 8.3, 33, 4.70),
     ((24.592,-356.859),  .275584, 16.6, 5.1, 25, 5.03),
 ]
-LOCATIONS = ['南洋北路','学生中心北侧','子衿街','铁生馆南侧','南洋南路']
+NAMES = ['南洋北路通道','思源北路通道','宣怀大道通道','思源南路通道','南洋南路通道']
+NEARBY = [[], ['学生中心北侧'], ['子衿街', '学生中心', '子衿街通道'], ['铁生馆南侧'], []]
 CONCRETE='#abb2b3'
 LIP='#d3d6d2'
 DARK='#4c5961'
@@ -33,6 +35,7 @@ class Crossing(Frame):
     def __init__(self,number,mesh=None):
         self.n=number
         self.key='s4-'+str(number)
+        self.name=NAMES[number-1]
         origin,a,self.h,self.w,self.end,self.clear=SECTIONS[number-1]
         super().__init__(Batch(self.key,mesh),origin,a)
         self.g=Kit()
@@ -118,9 +121,6 @@ class Crossing(Frame):
         # Use a continuous sill and cap to support the wings of the screen.
         a.box('#8b9ba3',0,0,start,2*outer,.21,height)
         a.box(CONCRETE,0,.25,5.68,2*outer+.08,.92,.58)
-        if self.n==4:
-            for j in range(3):
-                a.box('#dee5e0',0,-.503,5.24+.265*j,2*w+.22,.13,.183)
         for i in range(bays+1):
             x=-outer+span*i
             a.box('#a6b6bd',x,-.145,start,.115,.19,height)
@@ -148,23 +148,38 @@ class Crossing(Frame):
             a.box(METAL,x,-.57,.125,.115,.115,5.91)
             for j in range(1,6):a.box(DARK,x,-.596,j,.152,.132,.037)
             for i in range(1,4):a.panel('#848f93',side*w*i*.25,-.389,z+.28,.018,5.78-z)
-        # Round enamel sign. The numeral uses the shared build font.
-        rz=(z+6.01)*.5
         if self.n==3:
             a.box('#8f999c',0,-.51,5.74,2*w+.57,.127,.12)
             for side in SIDES:
                 x=side*(w-.47)
                 a.box('#c9d3cf',x,-.55,5.74,.102,.119,4.38)
                 a.box('#c9d3cf',x*.81,-.55,5.74,w*.365,.139,.108)
-        if self.n==4:rz=5.25
-        def disc(mat,y,r):
-            ring=[a.p(r*cos(i*tau/28),y,rz+r*sin(i*tau/28)) for i in range(28)]
-            self.b.put(mat,ring,[(0,j,j+1) for j in range(1,27)])
-        disc('#374c5c',-.61,.424)
-        disc(WHITE,-.623,.39)
-        disc('#275795',-.631,.365)
-        a.box(DARK,0,-.46,rz-.21,.26,.28,.42)
-        a.label(WHITE,str(self.n),.115,-.647,rz-.263,.53)
+        # The raised lettering is only needed for mesh exports, not routing.
+        if self.b.out:
+            self.inscription(a)
+
+    def inscription(self,a):
+        # The six individually mounted letters span about 40% of the
+        # Siyuan South portal. Compress spacing on the narrower crossings.
+        width=2*self.w+.12
+        pitch=1.13 if self.n==1 else min(1.32,(width-1.6)/5)  # clear the arched lamps
+        z=5.58
+        a.box('#748091',0,-.50,z-.43,width,.25,.90)
+        for dz in (-.44,.44):
+            a.box('#475464',0,-.63,z+dz,width,.06,.062)
+        a.box('#9eabb8',0,-.626,z+.13,width,.008,.045)
+        for i in range(-int(self.w/pitch),int(self.w/pitch)+1):
+            a.panel('#5c6979',pitch*i,-.632,z-.4,.014,.81)
+        # Ink bounds vary slightly around the centre line with the brushwork.
+        sizes={'思':(.48,.48),'源':(.49,.56),'南':(.46,.56),'路':(.51,.53),
+               '通':(.53,.55),'道':(.51,.54),'洋':(.49,.56),'北':(.51,.51),
+               '宣':(.51,.54),'怀':(.50,.52),'大':(.53,.50)}
+        boxes=[]
+        for i,ch in enumerate(self.name):
+            w,h=sizes[ch]
+            boxes.append(((i-2.5)*pitch,z-h/2,w,h))
+        ink=row(['通道'+ch for ch in self.name],boxes)
+        relief(a,ink,-.625,'metal:#ffd176','metal:#744324',.057)
 
     def shell(self):
         h,w,z=self.h,self.w,self.clear
@@ -384,7 +399,7 @@ def attach(data):
     # The old No. 3 and both approaches were closed in the original survey.
     for key in ('w1383480456','w415101555','w1383480455'):
         roads[key]['tags']['access']='yes'
-    for i,location in enumerate(LOCATIONS,1):
+    for i in range(1,len(NAMES)+1):
         c=Crossing(i).build()
         data['site10Solids'].extend(c.solids)
         data['underpassFloors'].extend(c.floor)
@@ -410,14 +425,12 @@ def attach(data):
                 route=[west,point(-run,side*offset),point(0,side*offset),point(stop,side*offset),east]
                 if side==-1:road['points']=route
                 else:data['roads'].append(dict(road,id=c.key+'-north',points=route))
-        title='S4 '+str(i)+' 号通道'
-        aliases=[f'{i}号桥洞',f'{"一二三四五"[i-1]}号通道',f'{"一二三四五"[i-1]}号桥洞',
-                 '桥洞','下穿','沪金高速',location]
-        if i==3:aliases.extend(['学生中心','子衿街通道'])
+        aliases=[f'S4 {i} 号通道',f'{i}号桥洞',f'{"一二三四五"[i-1]}号通道',
+                 f'{"一二三四五"[i-1]}号桥洞','桥洞','下穿','沪金高速',*NEARBY[i-1]]
         x,y=[(-55,-.29),(-36,-.68),(-38,-2.62),(-37,-.25),(-35,-.23)][i-1]
-        data['pois'].append(dict(id=c.key,name=title,aliases=aliases,kind='underpass',
+        data['pois'].append(dict(id=c.key,name=c.name,aliases=aliases,kind='underpass',
                                  positionEstimated=True,points=[point(0)],walkDoor=point(x,y)))
-        data['views10'][c.key]=dict(place=c.key,title=title+' · '+location,group='桥洞',
+        data['views10'][c.key]=dict(place=c.key,title=c.name,group='桥洞',
                                     pose=[*point(x,y),pi/2-c.a-(.066 if i==3 else 0),[.071,.052,.129,.111,.139][i-1],[.72,.65,.75,.77,.81][i-1]])
     for road in data['roads']:
         if road['id'] in ('w1383480467','w1383480468','w1383480469','w539787372','s4-2-north','s4-3-north'):

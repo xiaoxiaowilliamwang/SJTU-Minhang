@@ -81,9 +81,9 @@ def more():
   SOURCE[k]='courts10'
   put(k,title,note,[courts10.LOC[j][0] for j in group],'运动场地','court'+str(i))
  import underpasses
- for c,name in zip(underpasses.CROSSINGS,underpasses.LOCATIONS):
+ for c in underpasses.CROSSINGS:
   SOURCE[c.key]='underpasses'
-  put(c.key,f'S4 {c.n} 号通道 · {name}','含桥台、隔声屏、分隔设施及两侧路面。断面和坡度为估计。',cat='校园通道',origin=[*c.o,0])
+  put(c.key,c.name,'含桥台、隔声屏、分隔设施及两侧路面。断面和坡度为估计。',cat='校园通道',origin=[*c.o,0])
  return out
 EXTRA=more()
 PARTS={row['id']:row['parts'] for row in EXTRA}

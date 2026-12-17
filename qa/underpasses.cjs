@@ -17,7 +17,14 @@ const roads=[
  ['w1383480456','w415101555','w1383480455'],
  ['w572408252','w971630977']
 ];
-const origins=roads.map((_,n)=>d.pois.find(f=>f.id==='s4-'+(n+1)).points[0]);
+const names=['南洋北路通道','思源北路通道','宣怀大道通道','思源南路通道','南洋南路通道'];
+const origins=names.map((name,i)=>{
+ const key='s4-'+(i+1),poi=d.pois.find(f=>f.id===key);
+ assert.equal(poi.name,name);
+ assert.equal(d.views10[key].title,name);
+ assert.ok(poi.aliases.includes((i+1)+'号桥洞')&&poi.aliases.includes('一二三四五'[i]+'号通道'));
+ return poi.points[0];
+});
 
 // Walk and cycle the specified branch even if the other one is shorter. The
 // real follower probes at most 16 cm apart, including vehicle body clearance.
