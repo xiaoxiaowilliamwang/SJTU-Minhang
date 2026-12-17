@@ -323,6 +323,7 @@ body.shooting #vitals i{border-radius:1px;mask-image:repeating-linear-gradient(9
 #hub .modes [data-mode]{font-size:13px;gap:4px;height:48px;padding:0}
 #hub #speedBtn{position:static;grid-column:1/-1;box-shadow:none;margin:0;font-size:14px;height:36px;border:0}
 #hub #speedBtn:before{display:inline;content:"移动速度";width:auto;height:auto;position:static;background:none}
+#hub #speedBtn[data-follow-speed=true]:before{content:"跟随车速"}
 #hub #pacePanel,#hub #settings{position:static;grid-column:1/-1;width:auto;max-height:none;overflow:visible;box-shadow:none;padding:8px 0}
 #hub #settings{margin-top:10px}
 #quality{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:14px 0;padding-top:12px;border-top:1px solid #dbe2dd}

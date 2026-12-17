@@ -338,47 +338,46 @@ class BuildingManager{
 }
 const manager=new BuildingManager,places=manager.places;
 let chosen=places[0],pitch=.05,speed=0,vz=0,keys=new Set,joy=[0,0],look=[0,0];
-// Ground speed in the driving mode is in m/s, never a simulation-time
-// multiplier. The saved car setting and its slider use km/h.
+// Ground speed is measured in m/s. The car's saved setting is the
+// automatic route follower's target speed in km/h.
 const modes={walk:'步行',bike:'骑行',fly:'飞行',car:'汽车'};
-const CAR_LIMIT=30,limits={walk:1.85,bike:8};
-const defaults={walk:1,bike:1,fly:1,car:CAR_LIMIT},rates={...defaults};
+const CAR_FOLLOW_MAX=90,limits={walk:1.85,bike:8};
+const defaults={walk:1,bike:1,fly:1,car:30},rates={...defaults};
 const paceKey='sjtu.motion.v2';
-const validRate=(mode,n)=>mode==='car'?Math.round(clamp(n,1,CAR_LIMIT)):Math.round(clamp(n,.25,3)*20)/20;
+const validRate=(mode,n)=>mode==='car'?Math.round(clamp(n,1,CAR_FOLLOW_MAX)):Math.round(clamp(n,.25,3)*20)/20;
 try{
  const saved=JSON.parse(window.localStorage.getItem(paceKey));
  for(const mode of Object.keys(rates))if(Number.isFinite(saved?.[mode]))rates[mode]=validRate(mode,saved[mode])
 }catch{} // Some browsers deny persistent storage to file: pages.
 const drive=state.drive={distance:0,speed:0,steer:0,braking:false,orbit:0,delay:0,reverseWait:0};
-const rate=()=>rates[state.mode],carLimit=()=>validRate('car',rates.car)/3.6;
+const rate=()=>rates[state.mode];
 const flyRate=()=>clamp(player.z*.9,12,290);
-const cruise=mode=>mode==='car'?carLimit():(mode==='bike'?4.5:1.5)*rates[mode];
+const cruise=mode=>mode==='car'?rates.car/3.6:(mode==='bike'?4.5:1.5)*rates[mode];
 function motionLabel(){
  $('modeLabel').textContent=state.pulse?'对战':'游览 · '+modes[state.mode];
  const k=state.mode,n=rate(),car=k==='car',label=car?n+' km/h':n+'×';
- const slider=$('pace'),min=car?1:.25,max=car?CAR_LIMIT:3;
+ const slider=$('pace'),min=car?1:.25,max=car?CAR_FOLLOW_MAX:3;
  $('paceLabel').textContent=label;$('paceValue').textContent=label;
  slider.min=min;slider.max=max;slider.step=car?1:.05;
- slider.value=String(n);slider.setAttribute('aria-valuetext',car?'每小时 '+n+' 公里':n+' 倍');
- $('paceTitle').textContent=car?'汽车限速':modes[k]+'速度';
- $('paceInfo').textContent=car?'校内上限 '+CAR_LIMIT+' km/h':k==='fly'?'随高度变化 · '+(flyRate()*n).toFixed(1)+' m/s':
+ slider.value=String(n);slider.setAttribute('aria-valuetext',car?'跟随车速每小时 '+n+' 公里':n+' 倍');
+ $('paceTitle').textContent=car?'自动跟随车速':modes[k]+'速度';
+ $('paceInfo').textContent=car?'用于沿已规划路线自动跟随':k==='fly'?'随高度变化 · '+(flyRate()*n).toFixed(1)+' m/s':
    (k==='walk'?'步速 ':'常速上限 ')+(limits[k]*3.6*n).toFixed(1)+' km/h';
  $('slower').disabled=n<=min;$('faster').disabled=n>=max;$('paceReset').disabled=n===defaults[k];
  document.querySelectorAll('[data-rate]').forEach(b=>{
   b.hidden=car!==(b.dataset.unit==='kmh');
   b.setAttribute('aria-pressed',!b.hidden&&Number(b.dataset.rate)===n)
  });
- $('speedBtn').setAttribute('aria-label',modes[k]+'速度 '+label+'，调节速度');
+ const speedButton=$('speedBtn');
+ speedButton.setAttribute('data-follow-speed',String(car));
+ speedButton.setAttribute('aria-label',(car?'自动跟随车速':modes[k]+'速度')+' '+label+'，调节速度');
+ speedButton.title=car?'调节自动跟随车速（− / +）':'调节移动速度（− / +）';
  $('mobileSpeed').hidden=k!=='car'&&k!=='bike'
 }
 function setRate(n){
  if(!Number.isFinite(n))return;
  rates[state.mode]=validRate(state.mode,n);
  try{window.localStorage.setItem(paceKey,JSON.stringify(rates))}catch{}
- if(state.mode==='car'){
-  const cap=carLimit();
-  drive.speed=speed=clamp(speed,-cap,cap)
- }
  motionLabel();nav.measure()
 }
 function nudge(sign){setRate(rate()+sign*(state.mode==='car'?1:.25))}
@@ -568,27 +567,26 @@ function moveCar(x,y,dir,ds){
  drive.distance+=ds
 }
 function driveCar(dt,u,w,brake,run){
- const prev=speed,throttle=clamp(u,-1,1),cap=carLimit();
+ const prev=speed,throttle=clamp(u,-1,1);
  const toward=(v,t,dv)=>v+clamp(t-v,-dv,dv);
  const stopping=brake||prev*throttle<0;
+ const drag=(prev<0 ? .045 : .0042)*prev*prev;
  if(stopping){
-  speed=toward(prev,0,dt*(brake?10.5:6.2));
+  speed=toward(prev,0,dt*((brake?10.5:6.2)+drag));
   if(!speed&&throttle<0)drive.reverseWait=.24
  }else if(throttle<0&&drive.reverseWait>0)drive.reverseWait-=dt;
- else if(throttle){
+ else{
   drive.reverseWait=0;
-  // Shift increases acceleration only. Forward, reverse and automated
-  // driving share the same user limit, capped at 30 km/h.
-  speed=toward(prev,throttle*(throttle<0?Math.min(3.6,cap):cap),dt*(throttle<0?2.9:run?4.6:3.2))
- }else{
-  drive.reverseWait=0;speed=toward(prev,0,dt*(.74+.012*prev*prev))
+  // Apply throttle as acceleration. Rolling resistance and drag naturally
+  // reduce acceleration with speed, independently of the route setting.
+  const traction=throttle<0 ? 2.9 : run ? 4.6 : 3.2;
+  speed=toward(prev,0,dt*((throttle ? .17 : .74)+drag))+dt*throttle*traction
  }
  drive.braking=!!stopping;
  const maxSteer=.61/(1+.012*speed*speed);
  drive.steer=toward(drive.steer,clamp(w,-1,1)*maxSteer,dt*(w?1.92:2.45));
  // Bicycle model at the midpoint of the two axles. Signed travel reverses
  // the steering arc and wheel roll when backing up.
- speed=clamp(speed,-cap,cap);
  const travel=dt*(speed+prev)*.5,n=Math.ceil(Math.abs(travel)/.18);
  const slip=Math.atan(.5*Math.tan(drive.steer));
  for(let i=0;i<n;i++){
@@ -883,7 +881,7 @@ class CameraController{
   }}
   if(state.mode==='car'){
    yaw+=drive.orbit;
-   const zoom=Math.min(1,Math.abs(speed)*3.6/CAR_LIMIT),range=8.18+.95*zoom;
+   const zoom=1-Math.exp(-Math.abs(speed)/9),range=8.18+.95*zoom;
    // Orbit the body. Shorten the boom before a wall and rise above
    // the roof if there is no room for the full chase view.
    const angle=.167-pitch,span=range*cos(angle);

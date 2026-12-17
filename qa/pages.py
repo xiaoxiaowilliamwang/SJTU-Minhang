@@ -62,7 +62,25 @@ with sync_playwright() as pw:
   }""")
   p.keyboard.press('e')
   p.wait_for_function("campus.state.mode==='car' && !campus.state.cars[campus.state.vehicle].play")
-  parked = p.evaluate("campus.state.cars[campus.state.vehicle]")
+  p.evaluate("campus.setRate(5)")
+  p.keyboard.down('w')
+  p.keyboard.down('Shift')
+  try:
+   p.wait_for_function('campus.state.drive.speed*3.6 > 50',timeout=12000)
+   assert p.evaluate('campus.rates.car===5')
+   p.wait_for_function("parseFloat(document.querySelector('#status').textContent.replace('D · ','')) > 45")
+  finally:
+   p.keyboard.up('w')
+   p.keyboard.up('Shift')
+  p.keyboard.down('Space')
+  try:
+   p.wait_for_function('campus.state.drive.speed===0')
+  finally:
+   p.keyboard.up('Space')
+  parked = p.evaluate("""() => {
+   const {cars,vehicle,player}=campus.state;
+   return {id:cars[vehicle].id,x:player.x,y:player.y};
+  }""")
   p.set_viewport_size({'width':390,'height':844})
   p.locator('#menuBtn').click()
   music.click()
@@ -79,7 +97,7 @@ with sync_playwright() as pw:
   assert p.evaluate("""car => {
     const now=campus.state.cars[car.id];
     return campus.state.mode==="walk" && campus.state.vehicle===null &&
-      now.driver===null && now.x===car.x && now.y===car.y;
+      now.driver===null && Math.hypot(now.x-car.x,now.y-car.y)<.002;
   }""",arg=parked)
   p.screenshot(path='build/pages-phone.jpg',quality=88)
   print('Modes and teleport',status(),flush=True)

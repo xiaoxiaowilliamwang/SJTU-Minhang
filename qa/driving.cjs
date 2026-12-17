@@ -41,20 +41,23 @@ for(const mode of ['walk','bike','fly']){
  }
  setRate(1);
 }
-for(const selected of [1,5,17,30,91]){
- for(const throttle of [['KeyW'],['KeyW','ShiftLeft'],['KeyS']]){
-  origin();setRate(selected);
-  const cap=Math.min(selected,30)/3.6;
-  hold(3,...throttle);
-  assert.ok(Math.abs(drive.speed)<=cap+1e-8,'car limit '+selected);
-  if(throttle[0]==='KeyW'){
-   assert.ok(Math.abs(drive.speed-cap)<1e-6,'car speed '+selected);
-   const start=pos();hold(.5,...throttle);
-   assert.ok(Math.abs(dist(start,pos())*2-cap)<1e-4,'real distance limit '+selected);
-  }else assert.ok(drive.speed<0);
-  setRate(4);assert.ok(Math.abs(drive.speed)<=4/3.6,'immediate lower limit')
- }
-}
+const manualRuns=[1,30,90].map(followSpeed=>{
+ origin();setRate(followSpeed);const start=pos();
+ hold(5,'KeyW');
+ assert.ok(drive.speed*3.6>45,'manual car accelerates beyond the former limit');
+ const measured={speed:drive.speed,distance:dist(start,pos())};
+ setRate(1);
+ assert.equal(drive.speed,measured.speed,'changing the follow speed leaves manual speed alone');
+ return measured
+});
+assert.deepEqual(manualRuns[0],manualRuns[1]);
+assert.deepEqual(manualRuns[1],manualRuns[2]);
+origin();hold(4,'KeyW');const regularSpeed=drive.speed;
+origin();hold(4,'KeyW','ShiftLeft');
+assert.ok(drive.speed>regularSpeed&&drive.speed*3.6>55,'Shift adds acceleration');
+hold(2.5,'Space');assert.equal(drive.speed,0,'braking from elevated speed');
+origin();hold(4,'KeyS');
+assert.ok(drive.speed< -3.6,'reverse responds to throttle and drag');
 origin();setRate(30);
 const roads=getRoads(),heading=player.yaw;
 assert.ok(roads.lanes.length>6000);
@@ -140,6 +143,17 @@ for(const mode of ['car','bike']){
 assert.equal(roads.ground(-448,-295,0),-1,'lake');
 assert.equal(roads.ground(-421.09,-411.341,0),-1,'eagle monument');
 assert.equal(roads.ground(10000,10000,0),-1,'outside world');
+origin();
+const start=pos(),yaw=player.yaw;
+let boundary=0;
+while(boundary<150&&roads.ground(start[0]+boundary*Math.sin(yaw),start[1]+boundary*Math.cos(yaw),yaw)>=0)
+ boundary+=.1;
+assert.ok(boundary>30&&boundary<150,'fixture has room to accelerate before an obstacle');
+hold(5,'KeyW','ShiftLeft');assert.ok(drive.speed*3.6>65);
+hold(6,'KeyW','ShiftLeft');
+assert.equal(drive.speed,0,'fast car stops at an obstacle');
+assert.ok(Math.abs(dist(start,pos())-boundary)<.5,'substeps keep the car on the near side of the obstacle');
+
 let passed=0;
 for(const id of sample){
  origin();setRate(6);
@@ -150,12 +164,12 @@ for(const id of sample){
  assert.ok(dist(target,goal.f.roadPoint||goal.target)<110,goal.name+' distant endpoint');
  preview.toggle();assert.ok(preview.active,goal.name+' no automatic follow');
  preview.advance(.05);assert.equal(drive.speed,6/3.6);
- setRate(100);assert.equal(rates.car,30);assert.notEqual(els.get('eta').textContent,slow);
- preview.advance(.05);assert.equal(drive.speed,30/3.6);
+ setRate(72);assert.equal(rates.car,72);assert.notEqual(els.get('eta').textContent,slow);
+ preview.advance(.05);assert.equal(drive.speed,72/3.6);
  for(let i=0;preview.active&&i<500;i++){
   const start=pos();
   preview.advance(.65);
-  assert.ok(dist(start,pos())<=.65*30/3.6+.0001,goal.name+' auto speed')
+  assert.ok(dist(start,pos())<=.65*72/3.6+.0001,goal.name+' auto speed')
  }
  assert.ok(!preview.active&&dist(pos(),target)<.05,goal.name+' missed endpoint');
  assert.equal(drive.speed,0);
