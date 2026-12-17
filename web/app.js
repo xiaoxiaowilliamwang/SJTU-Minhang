@@ -388,6 +388,20 @@ function pacePanel(show){
  if(show){$('settings').hidden=true;motionLabel()}
 }
 const arc=a=>atan2(sin(a),cos(a));
+const CAR_HALF_LENGTH=2.37,CAR_HALF_WIDTH=1.08,CAR_HEIGHT=1.45,WALK_RADIUS=.25;
+function carClearance(car,person){
+ if(person.z>=car.z+CAR_HEIGHT||person.z+1.65<=car.z)return Infinity;
+ const dx=person.x-car.x,dy=person.y-car.y,s=sin(car.yaw),c=cos(car.yaw);
+ const longitudinal=Math.abs(dx*s+dy*c)-CAR_HALF_LENGTH;
+ const lateral=Math.abs(dx*c-dy*s)-CAR_HALF_WIDTH;
+ return hypot(Math.max(0,longitudinal),Math.max(0,lateral))+
+  Math.min(0,Math.max(longitudinal,lateral))-WALK_RADIUS
+}
+function carApproaches(from,to,person,margin=0){
+ if(person.mode!=='walk'||person.play||!person.hp)return false;
+ const clearance=carClearance(to,person);
+ return clearance<=margin&&clearance<carClearance(from,person)-.00001
+}
 // Routes use the road graph. Free driving only needs space for the car.
 class CarLanes{
  constructor(){
@@ -431,8 +445,9 @@ class CarLanes{
    let u=(last[0]-x)*s+(last[1]-y)*c,v=(last[0]-x)*c-(last[1]-y)*s;
    for(const p of ring){
     const U=(p[0]-x)*s+(p[1]-y)*c,V=(p[0]-x)*c-(p[1]-y)*s;
-    if(Math.min(u,U)<=2.37&&Math.max(u,U)>=-2.37&&Math.min(v,V)<=1.08&&Math.max(v,V)>=-1.08&&
-       Math.abs(u*V-v*U)<=2.37*Math.abs(V-v)+1.08*Math.abs(U-u))return true;
+    if(Math.min(u,U)<=CAR_HALF_LENGTH&&Math.max(u,U)>=-CAR_HALF_LENGTH&&
+       Math.min(v,V)<=CAR_HALF_WIDTH&&Math.max(v,V)>=-CAR_HALF_WIDTH&&
+       Math.abs(u*V-v*U)<=CAR_HALF_LENGTH*Math.abs(V-v)+CAR_HALF_WIDTH*Math.abs(U-u))return true;
     u=U;v=V
    }
    return false
@@ -531,10 +546,16 @@ function resetDrive(){
 }
 function moveCar(x,y,dir,ds){
  const z=lanes.ground(x,y,dir);
- if(z<0){speed=drive.speed=0;drive.braking=true;return false}
- Object.assign(player,{x,y,z,yaw:dir});
- drive.distance+=ds;
- return true
+ if(z<0){speed=drive.speed=0;drive.braking=true;return 'terrain'}
+ const next={x,y,z,yaw:dir};
+ for(const guest of state.room?.others.values()||[]){
+  if(!carApproaches(player,next,guest))continue;
+  speed=drive.speed=0;drive.braking=true;
+  if(state.room.contactPedestrian(guest.id,next))hint('碰到步行玩家，已刹车');
+  return 'player'
+ }
+ Object.assign(player,next);
+ drive.distance+=ds
 }
 function driveCar(dt,u,w,brake,run){
  const prev=speed,throttle=clamp(u,-1,1),cap=carLimit();
@@ -562,7 +583,7 @@ function driveCar(dt,u,w,brake,run){
  const slip=Math.atan(.5*Math.tan(drive.steer));
  for(let i=0;i<n;i++){
   const ds=travel/n,da=ds*2*sin(slip)/2.727,h=player.yaw+slip+da*.5;
-  if(!moveCar(player.x+ds*sin(h),player.y+ds*cos(h),player.yaw+da,ds))break
+  if(moveCar(player.x+ds*sin(h),player.y+ds*cos(h),player.yaw+da,ds))break
  }
  drive.speed=speed;
  drive.delay=Math.max(0,drive.delay-dt);
@@ -648,11 +669,14 @@ class RoutePreview{
     drive.steer=clamp(delta*1.5,-.58,.58);
     // Align on departure or on rejoining a route, then ease through curves.
     const yaw=player.yaw+(Math.abs(delta)>1.12?delta:delta*Math.min(1,step/.78));
-    if(!moveCar(x,y,yaw,step)){
-     this.cancel();nav.calc();hint('前方空间不足，请手动驾驶');return
+    const obstacle=moveCar(x,y,yaw,step);
+    if(obstacle){
+     this.cancel();nav.calc();
+     if(obstacle==='terrain')hint('前方空间不足，请手动驾驶');
+     return
     }
    }else{
-    const z=collision.floor(x,y);
+    const z=movementFloor(x,y);
     if(z<0){this.cancel();nav.calc();hint('前方无法通过，请手动移动');return}
     player.x=x;player.y=y;player.z=z
    }
@@ -683,11 +707,38 @@ const preview=new RoutePreview;
 $('follow').onclick=()=>preview.toggle();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)preview.cancel()});
 function stop(){preview.cancel();keys.clear();joy=[0,0];look=[0,0];resetDrive();pacePanel(false);document.exitPointerLock?.()}
+let carPush;
+function movementFloor(x,y){
+ if(x<=xmin-24||x>=xmax+24||y<=ymin-24||y>=ymax+24)return -1;
+ const ground=collision.floor(x,y),others=state.room?.others;
+ if(ground<0||state.mode!=='walk'||state.pulse||!others?.size)return ground;
+ const next={x,y,z:player.z};
+ for(const other of others.values()){
+  if(other.mode!=='car')continue;
+  const clearance=carClearance(other,next);
+  if(clearance<0&&clearance<carClearance(other,player))return -1
+ }
+ return ground
+}
+function pushByCar(x,y){carPush={x,y,time:.22}}
+function updateCarPush(dt){
+ if(!carPush)return;
+ if(state.mode!=='walk'||state.pulse||!state.hp){carPush=null;return}
+ const elapsed=Math.min(carPush.time,dt);
+ const steps=Math.max(1,Math.ceil(elapsed*30));
+ const dx=carPush.x*elapsed/(.22*steps),dy=carPush.y*elapsed/(.22*steps);
+ for(let i=0;i<steps;i++){
+  if(movementFloor(player.x+dx,player.y)>=0)player.x+=dx;
+  if(movementFloor(player.x,player.y+dy)>=0)player.y+=dy
+ }
+ carPush.time-=elapsed;
+ if(carPush.time<=0)carPush=null
+}
 function change(mode,at=pos()){
  if(state.pulse&&mode!=='walk')return;
  stop();
  if(mode==='car'&&!placeCar(at)){hint('附近没有能放下汽车的空地');return}
- state.mode=mode;state.lens=0;state.detailLens=false;
+ carPush=null;state.mode=mode;state.lens=0;state.detailLens=false;
  if(mode==='car')pitch=-.254;
  else if(mode==='fly'){player.z=Math.max(108,player.z);pitch=-.68}
  else{[player.x,player.y,player.z]=collision.land(clamp(player.x,xmin-24,xmax+24),clamp(player.y,ymin-24,ymax+24));pitch=mode==='bike'?-.22:.04}
@@ -769,8 +820,8 @@ class PlayerController{
   let n=Math.max(1,Math.ceil(hypot(dx,dy)/.16));
   for(let i=0;i<n;i++){
    let x=player.x+dx/n,y=player.y+dy/n;
-   if(x>xmin-24&&x<xmax+24&&collision.floor(x,player.y)>=0)player.x=x;else if(Math.abs(dx)>.001)speed*=.8;
-   if(y>ymin-24&&y<ymax+24&&collision.floor(player.x,y)>=0)player.y=y;else if(Math.abs(dy)>.001)speed*=.8
+   if(movementFloor(x,player.y)>=0)player.x=x;else if(Math.abs(dx)>.001)speed*=.8;
+   if(movementFloor(player.x,y)>=0)player.y=y;else if(Math.abs(dy)>.001)speed*=.8
   }
   this.gravity(dt)
  }
@@ -1327,22 +1378,33 @@ if(qs.get('play')==='pulse'){
  if(!qs.has('view'))setShot({place:'s4-5',pose:[37.192,-355.478,2.29,.012,1.08]});
  pulse.open()
 }
-const room=window.createRoom({state,stop,locate:locateFriend,ground:(x,y)=>collision.floor(x,y),meet(host,slot){
- if(host.mode==='fly')return;
- nav.stop();change('walk');
- // Spread the group out, leaving the host's own position clear.
- const yaw=host.yaw+(slot%2?1:-1)*Math.floor(slot/2)*.63;
- const x=host.x+5*sin(yaw),y=host.y+5*cos(yaw);
- if(x<xmin-24||x>xmax+24||y<ymin-24||y>ymax+24)return;
- [player.x,player.y,player.z]=collision.land(x,y);
- player.yaw=atan2(host.x-player.x,host.y-player.y);pitch=-.08
-}});
+const room=window.createRoom({state,stop,locate:locateFriend,ground:(x,y)=>collision.floor(x,y),
+ contact(from,to,person){
+  if(!carApproaches(from,to,person,.44))return false;
+  lanes??=new CarLanes;
+  return lanes.ground(to.x,to.y,to.yaw)>=0
+ },
+ push(x,y){
+  preview.cancel();
+  pushByCar(x,y)
+ },
+ meet(host,slot){
+  if(host.mode==='fly')return;
+  nav.stop();change('walk');
+  // Spread the group out, leaving the host's own position clear.
+  const yaw=host.yaw+(slot%2?1:-1)*Math.floor(slot/2)*.63;
+  const x=host.x+5*sin(yaw),y=host.y+5*cos(yaw);
+  if(x<xmin-24||x>xmax+24||y<ymin-24||y>ymax+24)return;
+  [player.x,player.y,player.z]=collision.land(x,y);
+  player.yaw=atan2(host.x-player.x,host.y-player.y);pitch=-.08
+ }
+});
 let gl=v.getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info'),gpu=gl.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:gl.RENDERER);
 let prev=0,stamp=-1e6,start=0,count=0,last=0;
 function frame(t){
  try{
   let dt=prev?Math.min(.115,(t-prev)*.001):.016;prev=t;
-  room.frame(dt);arena.frame();
+  room.frame(dt);arena.frame();updateCarPush(dt);
   if(!state.hp){keys.clear();joy=[0,0];look=[0,0];control.gravity(dt)}
   else if(!document.querySelector('dialog[open]')){if(preview.active)preview.update(t);else control.update(dt)}
   state.camera=cam.view();state.dt=dt;state.elapsed=t/1000;

@@ -32,6 +32,52 @@ def visit(browser, link):
     return p
 
 
+def car_contact(driver, walker):
+    driver.evaluate("""() => {
+        campus.change('walk');
+        Object.assign(campus.state.player,{x:-400,y:-420,z:0,yaw:0});
+    }""")
+    driver.keyboard.press('4')
+    assert driver.evaluate("campus.state.mode==='car'")
+    walker.evaluate("""() => {
+        campus.change('walk');
+        Object.assign(campus.state.player,{x:-400,y:-415,z:0,yaw:Math.PI});
+    }""")
+    driver.wait_for_function("[...campus.state.room.others.values()][0]?.goal.y===-415")
+    walker.wait_for_function("[...campus.state.room.others.values()][0]?.mode==='car'")
+    driver.keyboard.down('w')
+    try:
+        expect(walker.locator('#roomNotice')).to_contain_text('被汽车碰到', timeout=9000)
+    finally:
+        driver.keyboard.up('w')
+    walker.wait_for_function('campus.state.player.y > -414.5')
+    expect(driver.locator('#hint')).to_contain_text('已刹车')
+    assert driver.evaluate("campus.state.player.y < -417 && campus.state.hp===100")
+    assert walker.evaluate("campus.state.hp===100")
+    expect(walker.locator('#vitals')).to_be_hidden()
+
+    # From the other side, a pedestrian cannot walk through a parked car.
+    walker.evaluate("""() => {
+        const car=[...campus.state.room.others.values()][0].goal;
+        Object.assign(campus.state.player,{x:car.x,y:car.y+4,yaw:Math.PI});
+    }""")
+    walker.keyboard.down('w')
+    try:
+        walker.wait_for_function("""() => {
+            const car=[...campus.state.room.others.values()][0];
+            return campus.state.player.y-car.y < 2.85
+        }""",timeout=6000)
+        walker.wait_for_timeout(800)
+    finally:
+        walker.keyboard.up('w')
+    assert walker.evaluate("""() => {
+        const car=[...campus.state.room.others.values()][0];
+        const gap=campus.state.player.y-car.y;
+        return gap>=2.60 && gap<2.85
+    }""")
+    driver.keyboard.press('1')
+
+
 def test(a, other):
     # A clear patch of open ground for a repeatable two-client test.
     a.evaluate("""() => {
@@ -81,6 +127,14 @@ def test(a, other):
     for key, mode in [('2','bike'),('4','car'),('3','fly'),('1','walk')]:
         b.keyboard.press(key)
         a.wait_for_function('m => campus.state.room.others.get(1)?.mode===m',arg=mode,timeout=8000)
+    car_contact(a,b)
+    car_contact(b,a)
+    print('Host and guest cars stop on contact, nudge a walking player, and block walking through a parked car',flush=True)
+    for i,p in enumerate((a,b)):
+        p.evaluate("""i => Object.assign(campus.state.player,
+            {x:-400,y:-420+i*5,z:0,yaw:i*Math.PI})""",i)
+    a.wait_for_function("campus.state.room.others.get(1)?.goal.y===-415")
+    b.wait_for_function("campus.state.room.others.get(0)?.goal.y===-420")
     a.keyboard.press('v')
     a.wait_for_timeout(500)
     expect(a.locator('#miniCanvas')).to_be_visible()

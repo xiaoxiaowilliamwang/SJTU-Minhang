@@ -1,6 +1,6 @@
 'use strict';
 // A room can mix WebRTC guests and encrypted WebSocket guests. Only the host owns slots, HP and timers.
-window.createRoom=function({state,stop,meet,ground,locate}){
+window.createRoom=function({state,stop,meet,ground,locate,contact,push}){
  const $=id=>document.getElementById(id),dialog=$('room'),info=$('roomInfo');
  const colors=['#258ad4','#ed7d38','#209b80','#ab72dc','#d45065','#c5a321'];
  const modes={walk:'步行',bike:'骑行',fly:'飞行',car:'汽车'};
@@ -13,7 +13,7 @@ window.createRoom=function({state,stop,meet,ground,locate}){
  };
  const members=new Map,links=new Map,others=new Map;
  let session,server,resume,code='',me=-1,host=false,timer,lastWorld,toast,rosterKey='',lastHp=100;
- const room=state.room={others,colors,frame,tag,show,use,bearing};
+ const room=state.room={others,colors,frame,tag,show,use,bearing,contactPedestrian};
  function bearing(p){
   const dx=p.x-state.player.x,dy=p.y-state.player.y,meters=Math.round(Math.hypot(dx,dy));
   if(!meters)return '同一位置';
@@ -116,6 +116,44 @@ window.createRoom=function({state,stop,meet,ground,locate}){
  function send(link,data){
   link?.send(data)
  }
+ function contactPedestrian(id,step){
+  const now=performance.now();
+  if(!session||me<0||now<(session.nextContact||0))return false;
+  session.nextContact=now+700;
+  if(host){
+   Object.assign(members.get(me),pose());
+   checkContact(me,id,step)
+  }else if(lastWorld){
+   send(server,pose());
+   send(server,{pedestrian:id,step})
+  }
+  return true
+ }
+ function checkContact(from,id,step){
+  const car=members.get(from),person=members.get(id),now=performance.now();
+  if(car?.mode!=='car'||car.play||!car.hp||person?.mode!=='walk'||person.play||!person.hp||
+     now<(person.nextPush||0)||!step||![step.x,step.y,step.z,step.yaw].every(Number.isFinite))return;
+  const travel=Math.hypot(step.x-car.x,step.y-car.y);
+  // The driver reports the blocked substep. Check it against the host's
+  // confirmed poses and the same vehicle footprint used by the controller.
+  if(travel<.00005||travel>.20||Math.abs(step.z-car.z)>.49||Math.abs(step.yaw-car.yaw)>Math.PI+.001||
+     Math.abs(step.z-ground(step.x,step.y))>.02||!contact(car,step,person))return;
+  let dx=person.x-step.x,dy=person.y-step.y;
+  const gap=Math.hypot(dx,dy);
+  if(gap<.01){dx=(step.x-car.x)/travel;dy=(step.y-car.y)/travel}
+  else{dx/=gap;dy/=gap}
+  person.nextPush=now+1100;
+  const bump={x:person.x,y:person.y,z:person.z,dx,dy};
+  if(id===me)receivePush(bump);
+  else send(links.get(id),{carPush:bump})
+ }
+ function receivePush({x,y,z,dx,dy}){
+  if(state.mode!=='walk'||state.pulse||!state.hp||![x,y,z,dx,dy].every(Number.isFinite)||
+     Math.hypot(dx,dy)>1.001)return;
+  const p=state.player;
+  if(Math.hypot(x-p.x,y-p.y,z-p.z)>1.65)return;
+  push(dx,dy);notice('被汽车碰到，向旁边退了一步')
+ }
  function damage(from,id){
   const a=members.get(from),b=members.get(id),now=performance.now();
   if(!a?.play||!b?.play||!a.hp||!b.hp||a===b||b.safe||now-a.last<110)return;
@@ -206,7 +244,7 @@ window.createRoom=function({state,stop,meet,ground,locate}){
    if(p.safe&&now>=p.until)p.safe=false;
    if(!p.hp||p.safe)session.busy=true;
    p.downMs=p.hp?undefined:Math.round(recoveryMs-(p.until-now));
-   const {last,until,ready,...publicPose}=p;
+   const {last,until,ready,nextPush,...publicPose}=p;
    players.push(publicPose)
   }
   const effects=arena.snapshot();
@@ -271,6 +309,7 @@ window.createRoom=function({state,stop,meet,ground,locate}){
    if(m?.bye){drop(c,false);return}
    if(c.id&&Number.isInteger(m?.target)){damage(c.id,m.target);return}
    if(c.id&&m?.item){launch(c.id,m.item,m.tilt);return}
+   if(c.id&&Number.isInteger(m?.pedestrian)){checkContact(c.id,m.pedestrian,m.step);return}
    if(!valid(m))return;
    const first=!c.id;
    if(first&&!seat(c,m))return;
@@ -289,6 +328,7 @@ window.createRoom=function({state,stop,meet,ground,locate}){
   }
   if(m?.closed){leave('房主已解散房间。');return}
   if(m?.full){leave('房间已满，最多 6 人。');return}
+  if(m?.carPush&&lastWorld){receivePush(m.carPush);return}
   if(Number.isInteger(m?.hit)){notice(m.hit?'命中  ·  −'+(m.points===50?50:25):'对方正在恢复');return}
   if(!Array.isArray(m?.players)||m.players.length>6||!m.players.every(p=>valid(p)&&
     Number.isInteger(p.id)&&p.id>=0&&p.id<6&&Number.isInteger(p.hp)&&p.hp>=0&&p.hp<=100))return;

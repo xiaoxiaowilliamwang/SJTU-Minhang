@@ -666,6 +666,30 @@ function bicycle(){
  for(let s of [-1,1])m.tube([s*.28,.35,1.04],[s*.28,.22,1.055],.024,dark);
  return m.bytes();
 }
+// Draw a small sedan immediately while the detailed model streams in.
+function fallbackSedan(){
+ const car=new Mesh(),body=[211,217,221],glass=[53,75,87],rubber=[34,38,43];
+ const ring=(rear,front,halfWidth,z)=>[
+  [rear,-halfWidth,z],[front,-halfWidth,z],[front,halfWidth,z],[rear,halfWidth,z]
+ ];
+ const shell=(bottom,top,color,windows=false)=>{
+  for(let i=0;i<4;i++){
+   const j=(i+1)%4;
+   car.quad(bottom[i],bottom[j],top[j],top[i],windows?glass:color)
+  }
+  car.quad(...top,color)
+ };
+ shell(ring(-2.29,2.29,.88,.32),ring(-2.31,2.29,.90,.84),body);
+ shell(ring(-1.82,1.27,.83,.84),ring(-1.03,.43,.67,1.45),body,true);
+ for(const x of [-1.364,1.363])for(const side of [-1,1]){
+  const edge=side*.907,inside=side*.674;
+  car.tube([x,inside,.32],[x,edge,.32],.32,rubber,16);
+  const hub=[x,edge+side*.001,.32],alloy=[152,161,165];
+  const point=i=>[x+.19*cos(i*Math.PI/8),hub[1],.32-side*.19*sin(i*Math.PI/8)];
+  for(let i=0;i<16;i++)car.face(hub,point(i),point(i+1),alloy);
+ }
+ return car.bytes()
+}
 function path(points){
  let m=new Mesh();
  for(let j=1;j<points.length;j++){
@@ -812,7 +836,8 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
  const software=dbg&&/SwiftShader|llvmpipe|software/i.test(g.getParameter(dbg.UNMASKED_RENDERER_WEBGL));
  const shade=target(software?512:mobile?1024:2048,true),mirror=target(software?192:mobile?256:512,false);
  const tiles=window.TILES||[],assets=window.INSTANCES||[],manifest=new Map();
- const sedan=assets.find(a=>a.id==='park12_sedan_white'),driverPose=new Float32Array(6);
+ const sedan=assets.find(a=>a.id==='park12_sedan_white'),carPose=new Float32Array(6);
+ const basicSedan=upload(fallbackSedan(),true);
  for(let t of tiles)manifest.set(t.url,t);
  for(let a of assets){
   for(let t of [a,a.lod])if(t){manifest.set(t.url,t);t.inst=true;t.batch=new Float32Array(a.poses.length*6)}
@@ -1101,12 +1126,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
  function render(state){
   frame++;
   const {camera:{x,y,z,yaw,pitch,fov},player,time,rain,mode}=state;
-  const car=mode==='car'&&(sedan?.gpu||sedan?.lod?.gpu);
-  if(car){
-   // The original mesh points down its local +X. Rotate that axis to
-   // the player's forward vector (+Y at yaw zero, clockwise positive).
-   driverPose.set([player.x,player.y,player.z+.004,1,sin(player.yaw),cos(player.yaw)]);
-  }
+  const carModel=sedan?.gpu||sedan?.lod?.gpu||basicSedan;
   let q=({high:2,mid:1,low:0,auto:mobile||software?0:1})[state.quality]??1;
   if(state.quality==='auto'&&!state.renderScale){
    if(stats.initialReady||stats.complete){
@@ -1225,9 +1245,9 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    for(let [k,v] of Object.entries({tick:state.elapsed||0,quality:q,amber,night,rain:+!!rain,nearClip:Math.max(.12,Math.min(12,(z-85)*.03))}))if(u[k])g.uniform1f(u[k],v);
    if(shader===compact||shader===main){
     g.uniform1i(u.skyline,5);g.uniform1i(u.grainMap,4);
-    if(car){
+    if(mode==='car'){
      g.uniform4f(u.carBase,player.x,player.y,player.z,1);
-     g.uniform3f(u.carHeading,driverPose[4],driverPose[5],+!!state.drive?.braking);
+     g.uniform3f(u.carHeading,sin(player.yaw),cos(player.yaw),+!!state.drive?.braking);
     }else g.uniform4f(u.carBase,0,0,0,0)
    }
    if(shader===compact){
@@ -1250,6 +1270,13 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
   if(state.room)for(const r of state.room.others.values()){
    if(hypot(r.x-x,r.y-y,r.z-z)<150&&visible(r.x,r.y,r.z+1,3))friends.push(r)
   }
+  function drawCar(pose){
+   // The mesh points along local +X. A player at yaw zero faces world +Y.
+   carPose.set([pose.x,pose.y,pose.z+.004,1,sin(pose.yaw),cos(pose.yaw)]);
+   g.bindVertexArray(carModel.vao);g.bindBuffer(B,instances);
+   g.bufferData(B,carPose,g.STREAM_DRAW);
+   g.drawArraysInstanced(g.TRIANGLES,0,carModel.count,1);
+  }
   function drawFriends(picker){
    for(const r of friends){
     const riding=r.mode==='bike';
@@ -1257,11 +1284,9 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
      if(!r.play||!r.hp||r.safe)continue;
      g.uniform1i(picker.u.visitorId,r.id+1)
     }
-    const model=sedan?.gpu||sedan?.lod?.gpu;
-    if(r.mode==='car'&&model){
-     g.bindVertexArray(model.vao);g.bindBuffer(B,instances);
-     g.bufferData(B,new Float32Array([r.x,r.y,r.z+.004,1,sin(r.yaw),cos(r.yaw)]),g.STREAM_DRAW);
-     g.drawArraysInstanced(g.TRIANGLES,0,model.count,1);continue
+    if(r.mode==='car'){
+     drawCar(r);
+     continue
     }
     const yaw=visitorYaw(r),color=state.room.colors[r.id];
     g.vertexAttrib2f(4,cos(yaw),-sin(yaw));
@@ -1306,16 +1331,15 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
     }
    }
    let ci=0,meshes=0,triangles=0;
-   if(car&&!shadow){
+   if(mode==='car'&&!shadow){
     // Keep this independent of the parked fleet's spatial grid, LOD and
     // instance counts. The mirror pass gets the same wheel and light state.
     const {distance=0,steer=0,braking=false,speed=0}=state.drive||{};
     const u=(q===0?compact:main).u;
     g.uniform4f(u.drive,(distance/.32)%(2*Math.PI),steer,+!!braking,speed<-.01?-1:1);
-    g.bindVertexArray(car.vao);g.bindBuffer(B,instances);g.bufferData(B,driverPose,g.STREAM_DRAW);
-    g.drawArraysInstanced(g.TRIANGLES,0,car.count,1);
+    drawCar(player);
     g.uniform4f(u.drive,0,0,0,0);
-    meshes++;triangles+=car.count/3
+    meshes++;triangles+=carModel.count/3
    }
    const scaleFactor=[.7,1,1.25][q]*(software?.78:1)*scale;
    for(let a of assets){
