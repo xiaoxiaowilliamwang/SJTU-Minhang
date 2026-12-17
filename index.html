@@ -7,7 +7,7 @@
 <title>上海交通大学闵行校区 · 3D 漫游模拟器</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23932332'/%3E%3Cpath d='M4 25H28M8 25V12L16 6L24 12V25M13 25V16H19V25' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
 <meta name="description" content="打开浏览器逛上海交大闵行校区，步行、骑车、开车或飞行。独立制作的开源 3D 校园。">
-<link rel="stylesheet" href="style-6f98ca65af03.css">
+<link rel="stylesheet" href="style-864528d93427.css">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute">
@@ -54,7 +54,7 @@
  <div class="choices">
  <button id="tourBtn" title="地标直达 G" aria-haspopup="dialog" aria-controls="tour"><svg><use href="#i-map"/></svg>地标直达 <kbd>G</kbd></button><button id="searchBtn" title="搜索地点 M"><svg><use href="#i-search"/></svg>校园地图 <kbd>M</kbd></button>
  </div></div>
- <div id="combatTips">对战时仅可步行和跳跃。数字键 1–3 切换装备，按 R 换弹。返回游览后可切换交通方式和使用地图。</div>
+ <div id="combatTips">步行对战按 1–3 切换装备，按 R 换弹。可驾车进入对战，按 E 下车。返回游览后可切换交通方式和使用地图。</div>
  <div id="quality" role="radiogroup" aria-labelledby="qualityTitle" aria-describedby="qualityHint">
   <div class="row"><h3 id="qualityTitle">画质</h3><small id="qualityHint" aria-live="polite"></small></div>
   <label><input type="radio" name="quality" value="auto" checked><span>自动</span></label>
@@ -96,6 +96,7 @@
    <button data-slot="2" aria-pressed="false"><b>2</b>手榴弹</button>
    <button data-slot="3" aria-pressed="false"><b>3</b>烟雾弹</button>
   </div>
+  <div id="battleDrive" hidden><span>车况 <b id="carDurability">100</b></span><button id="battleExitCar" aria-keyshortcuts="E">下车 <kbd>E</kbd></button></div>
   <div id="itemInfo" hidden></div>
   <button id="pulseReload" aria-keyshortcuts="R" title="换弹（R）"><span id="pulseAmmo"></span><span id="reloadLabel">换弹</span><kbd>R</kbd></button>
  </div>
@@ -124,11 +125,11 @@
 </dialog>
 <dialog id="help">
 <div class="row"><h2>漫游操作</h2><button class="close">×</button></div>
-<p>拖动转向，或点击场景锁定鼠标，按 Esc 释放。手机左摇杆移动，右摇杆看四周。自行车和汽车可以离开道路，穿过草地和广场。切换汽车时优先原地起步。联机游览时，汽车碰到步行玩家会刹停，玩家会被轻轻推开。</p>
+<p>拖动转向，或点击场景锁定鼠标，按 Esc 释放。手机左摇杆移动，右摇杆看四周。自行车和汽车可以离开道路，穿过草地和广场。切换汽车时优先原地起步。联机游览时，汽车碰到步行玩家会刹停，步行玩家倒地后 3 秒恢复。</p>
 <dl>
 <dt>W A S D</dt><dd>移动。骑行和驾驶时用 W 加速、S 减速，A / D 转向。停稳后按住 S 后退。自行车可原地转向。</dd>
 <dt>Shift / 空格</dt><dd>加速 / 跳跃或刹车</dd>
-<dt>Q / E</dt><dd>飞行下降 / 上升，也可滚轮</dd>
+<dt>Q / E</dt><dd>飞行下降 / 上升，也可滚轮。对战驾驶时按 E 下车。</dd>
 <dt>Tab</dt><dd>打开游戏菜单，也可点左上角的模式按钮。</dd>
 <dt>1–4</dt><dd>游览时切换步行、骑行、飞行和汽车。</dd>
 <dt>1–3</dt><dd>对战时选择主武器、手榴弹、烟雾弹。左键或触屏准星使用。投掷道具各自冷却，烟雾弹不扣血。</dd>
@@ -136,7 +137,7 @@
 <dt>P</dt><dd>导航时自动跟随，移动即可接管</dd>
 <dt>G</dt><dd>搜索地标，按回车直达</dd>
 <dt>M</dt><dd>打开地图</dd>
-<dt>L</dt><dd>联机开房或加入好友。双方都在对战模式时才会互相扣血。</dd>
+<dt>L</dt><dd>联机开房或加入好友。驾车时按 V 可带车进入对战。对战中撞人扣 50 点，车身也会受击。</dd>
 <dt>B</dt><dd>开启或关闭背景音乐，也可使用菜单里的音乐开关</dd>
 <dt>V</dt><dd>进入对战或返回游览。左键射击，按住可连发，右键聚焦。按 Esc 释放鼠标。手机滑动转向，按住准星按钮射击。</dd>
 <dt>R</dt><dd>射击时换弹，也可点右上角的弹数。打空后自动换弹。</dd>
@@ -145,11 +146,12 @@
 <p>本项目为校园模型预览。导航只沿已收录道路计算，终点为附近的路网节点。建筑高度、入口和景观存在估算，不能用于实地导航。</p>
 </dialog>
 <div id="vitals" hidden><span>♥</span><b id="hpNumber">100</b><i><em id="hpFill"></em></i><strong id="hpNote"></strong></div>
+<div id="recovery" role="status" hidden></div>
 <div id="roomNotice" role="status" hidden></div>
 <dialog id="room" aria-labelledby="roomTitle">
  <div class="row"><h2 id="roomTitle">好友联机</h2><button id="roomClose" aria-label="关闭联机窗口">×</button></div>
  <div id="roomStart">
-  <p>最多 6 人一起逛校园。双方都按 V 进入对战后，命中才会扣血。生命值归零时角色倒地，3 秒后原地恢复。</p>
+  <p>最多 6 人一起逛校园。双方进入对战可互相命中。游览时也要留意来车，倒地 3 秒后原地恢复。</p>
   <button class="primary" id="hostRoom">创建房间</button>
   <form id="enterRoom"><input id="roomCode" autocapitalize="characters" spellcheck="false" aria-label="房间码" placeholder="输入房间码或邀请链接" autocomplete="off" maxlength="240" required><button>加入</button></form>
   <small>优先使用 WebRTC，连接困难时自动切换到加密中转。仅与可信的朋友分享房间码。房主离开后房间关闭。<br>联机使用 PeerJS 和 itty.ws 公共服务，直连可能向对方透露网络地址。</small>
@@ -187,13 +189,13 @@ window.addEventListener('error',function(event){
 <script src="tiles-65bd27608017.js"></script>
 <script src="impacts-374370b2a8c7.js"></script>
 <script src="avatar-7a83213fe10c.js"></script>
-<script src="render-eecc1d77ddc5.js"></script>
+<script src="render-53db59b444f2.js"></script>
 <script src="blasters-40e5d388680f.js"></script>
 <script src="pulse-sound-50e86ccb798b.js"></script>
-<script src="arena-35468b776ed6.js"></script>
-<script src="pulse-53a2b01f491e.js"></script>
+<script src="arena-844bb6904134.js"></script>
+<script src="pulse-520efa123e16.js"></script>
 <script src="peerjs-3eb8ec4cee63.js"></script>
 <script src="room-net-3ceeecaa6bbe.js"></script>
-<script src="room-52282ea71544.js"></script>
-<script src="app-725ae0ca7b8c.js"></script>
+<script src="room-4584d8d7dedc.js"></script>
+<script src="app-e4ad8c4abef3.js"></script>
 </body></html>

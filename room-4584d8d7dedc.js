@@ -1,0 +1,555 @@
+'use strict';
+// A room can mix WebRTC guests and encrypted WebSocket guests. Only the host owns slots, HP and timers.
+window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar}){
+ const $=id=>document.getElementById(id),dialog=$('room'),info=$('roomInfo');
+ const colors=['#258ad4','#ed7d38','#209b80','#ab72dc','#d45065','#c5a321'];
+ const modes={walk:'步行',bike:'骑行',fly:'飞行',car:'汽车'};
+ const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+ const makeCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>alphabet[b%32]).join('');
+ const parse=s=>{
+  const input=s.normalize('NFKC').trim();
+  const value=input.split(/[#?&]room=/i).pop().split(/[?&#]/)[0];
+  return value.toUpperCase().replace(/[\s\u200b-\u200d\uFEFF-]/g,'')
+ };
+ const members=new Map,links=new Map,others=new Map;
+ let session,server,resume,code='',me=-1,host=false,timer,lastWorld,toast,rosterKey='',lastHp=100;
+ const room=state.room={others,colors,frame,tag,show,use,bearing,contactPedestrian};
+ function bearing(p){
+  const dx=p.x-state.player.x,dy=p.y-state.player.y,meters=Math.round(Math.hypot(dx,dy));
+  if(!meters)return '同一位置';
+  const direction=['北','东北','东','东南','南','西南','西','西北'][(Math.round(Math.atan2(dx,dy)*4/Math.PI)+8)%8];
+  return direction+' '+meters+' m'
+ }
+ const arena=state.arena;
+ const recoveryMs=3000,fallMs=900,carRecoveryMs=8000,carCapacity=100;
+ const reconnectMs=16500,holdMs=21000;
+ state.hp=100;state.fall=0;state.carHp=carCapacity;
+ function show(){
+  stop();
+  if(!dialog.open)dialog.showModal();
+  updateUI()
+ }
+ function notice(text){
+  clearTimeout(toast);$('roomNotice').textContent=text;$('roomNotice').hidden=false;
+  toast=setTimeout(()=>$('roomNotice').hidden=true,2100)
+ }
+ function updateUI(){
+  const live=me>=0;
+  $('roomStart').hidden=!!session;$('roomLive').hidden=!live;$('connecting').hidden=!session||live;
+  document.body.classList.toggle('connected',live);
+  document.body.classList.toggle('withFriends',live&&others.size>0);
+  $('roomBtn').classList.toggle('live',live);
+  $('roomBtn').querySelector('span').textContent=live?'好友房 · '+members.size+' 人':'好友联机';
+  $('onlineCount').hidden=!live;$('onlineCount').textContent=members.size+' 人';
+  if(!live)return;
+  routeLabel();
+  if($('liveCode').textContent!==code)$('liveCode').textContent=code;
+  $('leaveRoom').textContent=host?'解散房间':'离开房间';
+  const list=[...members.values()].sort((a,b)=>a.id-b.id);
+  const key=JSON.stringify([state.pulse,...list.map(p=>[p.id,p.mode,p.play,p.hp,p.safe])]);
+  if(key!==rosterKey){
+   rosterKey=key;
+   $('roster').replaceChildren(...list.map(p=>{
+    const row=document.createElement('div'),dot=document.createElement('i'),status=document.createElement('b');
+    dot.style.borderColor=colors[p.id];dot.textContent=p.id+1;
+    const name=p.id?'玩家 '+(p.id+1):'房主';
+    row.append(dot,name+(me===p.id?'（我）':''));
+    if(me!==p.id){
+     const canLocate=locate&&!state.pulse;
+     const where=document.createElement(canLocate?'button':'span');
+     where.dataset.friend=p.id;
+     if(canLocate){
+      where.title='在地图上查看'+name;
+      where.onclick=()=>{if(!state.pulse&&others.has(p.id)){dialog.close();locate(p.id)}}
+     }
+     row.append(where)
+    }
+    row.append(status);
+    status.textContent=state.pulse&&p.play?
+     (p.hp===0?'恢复中':p.safe?'保护中':'射击')+'　♥ '+p.hp:p.play?'射击':modes[p.mode];
+    return row
+   }))
+  }
+  if(dialog.open)for(const el of $('roster').querySelectorAll('[data-friend]')){
+   const value=bearing(members.get(+el.dataset.friend));
+   if(el.textContent!==value)el.textContent=value
+  }
+ }
+ function leave(reason='',remember=false){
+  const old=session;
+  // Let the same tab reclaim its held seat if the user retries after a timeout.
+  resume=remember&&old&&!host?{code,ticket:old.ticket,attempt:old.attempt,until:performance.now()+holdMs}:null;
+  session=null;
+  clearInterval(timer);
+  if(host){for(const c of links.values())send(c,{closed:true})}
+  else if(!remember)send(server,{bye:true});
+  server=null;lastWorld=0;
+  pending.clear();reserved.clear();
+  links.clear();members.clear();others.clear();arena.reset();
+  host=false;me=-1;rosterKey='';state.hp=lastHp=100;state.fall=0;state.carHp=carCapacity;
+  if(old)for(const route of Object.values(old.routes))route.net?.close(true);
+  info.textContent=reason;updateUI();
+  if(reason&&!dialog.open)notice(reason)
+ }
+ function pose(){
+  const {x,y,z,yaw}=state.player;
+  return {x:Math.round(x*1000)/1000,y:Math.round(y*1000)/1000,z:Math.round(z*1000)/1000,
+   yaw:Math.round(yaw*10000)/10000,mode:state.mode,play:!!state.pulse,slot:state.slot||1,
+   stamp:Math.round(performance.now())}
+ }
+ // Send one stationary sample after movement, then only a keepalive.
+ function periodicPose(){
+  const p=pose(),last=session.sent;
+  const moved=!last||p.x!==last.x||p.y!==last.y||p.z!==last.z||p.yaw!==last.yaw||
+   p.mode!==last.mode||p.play!==last.play||p.slot!==last.slot;
+  if(!moved&&!session.moving&&p.stamp-last.stamp<800)return null;
+  session.moving=moved;session.sent=p;
+  return p
+ }
+ function valid(p){
+  return p&&[p.x,p.y,p.z,p.yaw].every(n=>Number.isFinite(n)&&Math.abs(n)<1e6)&&
+   Object.hasOwn(modes,p.mode)&&typeof p.play==='boolean'&&(!p.play||p.mode==='walk'||p.mode==='car')
+ }
+ function add(id,p){
+  members.set(id,{id,...p,hp:100,safe:false,until:0,last:-Infinity,ready:[0,0,0,0],carHp:carCapacity,carUntil:0})
+ }
+ function applyPose(id,update){
+  const p=members.get(id);
+  if(!p?.hp||update.mode==='car'&&p.carHp===0)return;
+  Object.assign(p,update)
+ }
+ function send(link,data){
+  link?.send(data)
+ }
+ function contactPedestrian(id,step){
+  const now=performance.now();
+  if(!session||me<0||now<(session.nextContact||0))return false;
+  session.nextContact=now+700;
+  if(host){
+   applyPose(me,pose());
+   checkContact(me,id,step)
+  }else if(lastWorld){
+   send(server,pose());
+   send(server,{pedestrian:id,step})
+  }
+  return true
+ }
+ function checkContact(from,id,step){
+  const car=members.get(from),person=members.get(id),now=performance.now();
+  if(car?.mode!=='car'||!car.carHp||!car.hp||person?.mode!=='walk'||person.play!==car.play||!person.hp||person.safe||
+     now<(person.nextPush||0)||!step||![step.x,step.y,step.z,step.yaw].every(Number.isFinite))return;
+  const travel=Math.hypot(step.x-car.x,step.y-car.y);
+  // The driver reports the blocked substep. Check it against the host's
+  // confirmed poses and the same vehicle footprint used by the controller.
+  if(travel<.00005||travel>.20||Math.abs(step.z-car.z)>.49||Math.abs(step.yaw-car.yaw)>Math.PI+.001||
+     Math.abs(step.z-ground(step.x,step.y))>.02||!contact(car,step,person))return;
+  person.nextPush=now+1100;
+  const damage=car.play?50:100;
+  takeHealth(person,damage);
+  if(!person.hp){
+   if(person.id===me)notice('被汽车撞倒');
+   else send(links.get(person.id),{carDown:true});
+   broadcast();
+   return
+  }
+  let dx=person.x-step.x,dy=person.y-step.y;
+  const gap=Math.hypot(dx,dy);
+  if(gap<.01){dx=(step.x-car.x)/travel;dy=(step.y-car.y)/travel}
+  else{dx/=gap;dy/=gap}
+  const bump={x:person.x,y:person.y,z:person.z,dx,dy,play:person.play};
+  if(id===me)receivePush(bump);
+  else send(links.get(id),{carPush:bump});
+  broadcast()
+ }
+ function receivePush({x,y,z,dx,dy,play}){
+  if(state.mode!=='walk'||!!state.pulse!==play||!state.hp||![x,y,z,dx,dy].every(Number.isFinite)||
+     Math.hypot(dx,dy)>1.001)return;
+  const p=state.player;
+  if(Math.hypot(x-p.x,y-p.y,z-p.z)>1.65)return;
+  push(dx,dy);notice('被汽车撞到 · −50')
+ }
+ function damage(from,id){
+  const a=members.get(from),b=members.get(id),now=performance.now();
+  if(!a?.play||a.mode!=='walk'||!b?.play||!a.hp||!b.hp||a===b||b.safe||now-a.last<110)return;
+  if(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)>65)return;
+  if(a.slot!==1)return;
+  a.last=now;impact(a,b,25);
+  broadcast()
+ }
+ function takeHealth(b,points){
+  b.hp=Math.max(0,b.hp-points);
+  if(!b.hp){
+   b.until=performance.now()+recoveryMs;
+   b.z=Math.max(0,ground(b.x,b.y))
+  }
+ }
+ function impact(a,b,points){
+  if(b.mode==='car'){
+   b.carHp=Math.max(0,b.carHp-points);
+   if(!b.carHp){
+    arena.burstCar(b);
+    b.carUntil=performance.now()+carRecoveryMs;
+    b.mode='walk';
+    b.z=Math.max(0,ground(b.x,b.y))
+   }
+   const message=b.carHp?'命中车辆 · −'+points:'车辆已摧毁';
+   if(a.id===me)notice(message);
+   else send(links.get(a.id),{carHit:b.carHp,points});
+   return
+  }
+  takeHealth(b,points);
+  if(a.id===me)notice(b.hp?'命中  ·  −'+points:'对方正在恢复');
+  else send(links.get(a.id),{hit:b.hp,points})
+ }
+ function launch(id,item,tilt){
+  const p=members.get(id),now=performance.now();
+  if(!p?.play||p.mode!=='walk'||!p.hp||![2,3].includes(item)||p.slot!==item||!Number.isFinite(tilt)||p.ready[item]>now)return;
+  p.ready[item]=now+arena.delays[item]-150;
+  arena.launch(p,item,tilt);broadcast()
+ }
+ function use(item,tilt){
+  if(me<0){arena.launch({...pose(),hp:state.hp,id:-1},item,tilt);return}
+  if(host){applyPose(me,pose());launch(me,item,tilt)}
+  else {send(server,pose());send(server,{item,tilt})}
+ }
+ function tag(id){
+  if(me<0||!state.pulse||state.mode!=='walk'||!state.hp)return;
+  if(host){applyPose(me,pose());damage(me,id)}
+  else {send(server,pose());send(server,{target:id})}
+ }
+ // Send elapsed time, never a clock reading from another browser. A late joiner
+ // sees an already fallen player without replaying the beginning of the fall.
+ function downStart(p){
+  return performance.now()-(Number.isFinite(p.downMs)?Math.min(recoveryMs,Math.max(0,p.downMs)):0)
+ }
+ // Estimate motion from intervals on the sender's clock. Keep an independent
+ // copy because the host updates its member records in place.
+ function track(r,p,now){
+  const stamp=Number.isFinite(p.stamp)?p.stamp:now,prev=r.sample;
+  const reset=!prev||!p.hp||!r.hp||p.mode!==r.mode;
+  if(!reset&&stamp===prev.stamp)return;
+  const s=r.sample={x:p.x,y:p.y,z:p.z,yaw:p.yaw,stamp,at:now,vx:0,vy:0,vz:0,spin:0};
+  if(reset)return;
+  const gap=stamp-prev.stamp,dx=p.x-prev.x,dy=p.y-prev.y,dz=p.z-prev.z;
+  if(gap<20||gap>310||Math.hypot(dx,dy,dz)>Math.min(12,gap*.12))return;
+  s.at=now+Math.max(-28,Math.min(28,(prev.at+gap-now)*.84));
+  s.vx=dx/gap;s.vy=dy/gap;s.vz=dz/gap;
+  const turn=p.yaw-prev.yaw;
+  s.spin=Math.atan2(Math.sin(turn),Math.cos(turn))/gap
+ }
+ function sync(){
+  const self=members.get(me);
+  if(!self)return;
+  state.hp=self.hp;
+  state.carHp=self.carHp??carCapacity;
+  if(state.mode==='car'&&!state.carHp){
+   exitCar(self);
+   notice('车辆被摧毁 · 8 秒后可重新选车')
+  }
+  if(self.hp)state.fall=0;
+  if(self.hp<lastHp){
+   $('vitals').animate([{background:'#ac392e'},{background:'#132427d9'}],380);
+   if(!self.hp){stop();state.downAt=downStart(self)}
+  }
+  lastHp=self.hp;
+  const now=performance.now();
+  for(const [id,p] of members){
+   if(id===me)continue;
+   if(!others.has(id))others.set(id,{...p,step:0,stride:0,fall:0});
+   const r=others.get(id);
+   track(r,p,now);
+   if(p.hp)r.fall=0;
+   else if(r.hp||r.downAt==null)r.downAt=downStart(p);
+   r.goal=p;r.hp=p.hp;r.safe=p.safe;r.play=p.play;r.mode=p.mode;r.slot=p.slot;r.carHp=p.carHp??carCapacity
+  }
+  for(const id of others.keys())if(!members.has(id))others.delete(id);
+  updateUI()
+ }
+ function broadcast(force=true){
+  if(!host||me<0)return;
+  const local=periodicPose();
+  if(!force&&!local&&!session.dirty&&!session.busy&&!arena.effects.length)return;
+  session.dirty=false;
+  if(local)applyPose(me,local);
+  arena.resolve(members,impact);
+  session.busy=!!arena.effects.length;
+  const now=performance.now(),players=[];
+  for(const p of members.values()){
+   if(!p.hp&&now>=p.until){p.hp=100;p.safe=true;p.until=now+1800}
+   if(p.safe&&now>=p.until)p.safe=false;
+   if(!p.carHp&&now>=p.carUntil){p.carHp=carCapacity;p.carUntil=0}
+   if(!p.hp||p.safe||!p.carHp)session.busy=true;
+   p.downMs=p.hp?undefined:Math.round(recoveryMs-(p.until-now));
+   const {last,until,ready,nextPush,carUntil,...publicPose}=p;
+   players.push(publicPose)
+  }
+  const effects=arena.snapshot();
+  for(const [id,c] of links)if(members.has(id))send(c,{you:id,players,effects});
+  sync()
+ }
+ // Hold a seat briefly across automatic retries. A new socket must prove it
+ // belongs to this visit, and an older attempt cannot replace a newer one.
+ const reserved=new Map(),pending=new Set();
+ function drop(c,grace=true){
+  pending.delete(c);
+  const id=c.id;
+  if(links.get(id)===c){
+   links.delete(id);
+   const player=members.get(id);
+   members.delete(id);
+   if(grace&&c.ticket){
+    reserved.set(id,{player,ticket:c.ticket,attempt:c.attempt,until:performance.now()+holdMs})
+   }else notice('玩家 '+(id+1)+' 已离开');
+   broadcast()
+  }
+  c.close()
+ }
+ function seat(c,m){
+  const ticket=typeof m.ticket==='string'&&/^[a-f0-9]{32}$/.test(m.ticket)?m.ticket:null;
+  // If only the host's relay socket restarted, the other browser is still
+  // sending ordinary movement. Request its ticket before assigning a slot.
+  if(c.route==='relay'&&!ticket){
+   if(!c.requested||performance.now()-c.requested>850){c.requested=performance.now();c.send({hello:true})}
+   return false
+  }
+  const attempt=Number.isSafeInteger(m.attempt)?m.attempt:0;
+  let id=1;
+  if(ticket){
+   for(const [slot,old] of [...links,...reserved]){
+    if(old.ticket!==ticket)continue;
+    if(attempt<=old.attempt){drop(c,false);return false}
+    if(old.player){
+     members.set(slot,old.player);reserved.delete(slot)
+    }else{
+     links.delete(slot);old.close()
+    }
+    id=slot;break
+   }
+  }
+  while(links.has(id)||reserved.has(id))id++;
+  if(id>=colors.length){
+   c.send({full:true});pending.delete(c);c.ondata=null;
+   setTimeout(()=>c.close(),400);return false
+  }
+  pending.delete(c);
+  Object.assign(c,{id,ticket,attempt});links.set(id,c);
+  return true
+ }
+ function accept(c){
+  pending.add(c);
+  c.lastSeen=performance.now();
+  c.onclose=()=>drop(c);
+  c.ondata=m=>{
+   if(!session||!host)return;
+   if(c.id&&links.get(c.id)!==c)return;
+   if(m?.bye){drop(c,false);return}
+   if(c.id&&Number.isInteger(m?.target)){damage(c.id,m.target);return}
+   if(c.id&&m?.item){launch(c.id,m.item,m.tilt);return}
+   if(c.id&&Number.isInteger(m?.pedestrian)){checkContact(c.id,m.pedestrian,m.step);return}
+   if(!valid(m))return;
+   const first=!c.id;
+   if(first&&!seat(c,m))return;
+   c.lastSeen=performance.now();
+   const {x,y,z,yaw,mode,play}=m,p={x,y,z,yaw,mode,play,slot:[2,3].includes(m.slot)?m.slot:1,
+    stamp:Number.isFinite(m.stamp)?m.stamp:c.lastSeen};
+   if(!members.has(c.id)){add(c.id,p);notice('玩家 '+(c.id+1)+' 加入了房间')}
+   else applyPose(c.id,p);
+   if(first)broadcast();else session.dirty=true
+  }
+ }
+ function receive(m){
+  if(m?.hello&&server.route==='relay'){
+   session.attempt++;
+   greet();return
+  }
+  if(m?.closed){leave('房主已解散房间。');return}
+  if(m?.full){leave('房间已满，最多 6 人。');return}
+  if(m?.carDown&&lastWorld){notice('被汽车撞倒');return}
+  if(Number.isInteger(m?.carHit)){notice(m.carHit?'命中车辆 · −'+(m.points===50?50:25):'车辆已摧毁');return}
+  if(m?.carPush&&lastWorld){receivePush(m.carPush);return}
+  if(Number.isInteger(m?.hit)){notice(m.hit?'命中  ·  −'+(m.points===50?50:25):'对方正在恢复');return}
+  if(!Array.isArray(m?.players)||m.players.length>6||!m.players.every(p=>valid(p)&&
+    Number.isInteger(p.id)&&p.id>=0&&p.id<6&&Number.isInteger(p.hp)&&p.hp>=0&&p.hp<=100&&
+    (p.carHp==null||Number.isInteger(p.carHp)&&p.carHp>=0&&p.carHp<=carCapacity)))return;
+  const next=new Map(m.players.map(p=>[p.id,p]));
+  if(!next.has(0)||!next.has(m.you)||!m.you||next.size!==m.players.length)return;
+  if(lastWorld&&me!==m.you)return;
+  if(!lastWorld){
+   const rejoin=me>=0;
+   me=m.you;
+   if(!rejoin){meet(next.get(0),me);dialog.close()}
+   info.textContent='';session.failures=0;
+   notice(rejoin?'已重新连接':server.route==='relay'?'已通过加密中转加入':'已加入房间')
+  }
+  lastWorld=performance.now();
+  members.clear();for(const [id,p] of next)members.set(id,p);
+  arena.receive(m.effects);
+  sync()
+ }
+ function routeLabel(){
+  if(!session)return;
+  const {routes}=session;
+  const direct=routes.rtc?.ready,relay=routes.relay?.ready;
+  const waiting=host?!direct&&!relay:!lastWorld;
+  const label=waiting?'网络波动，正在自动重连…':host?
+   direct&&relay?'WebRTC 和加密中转均可用':direct?'WebRTC 可用':'加密中转可用':
+   server.route==='rtc'?'已连接 · WebRTC':'已连接 · 加密中转';
+  if($('roomRoute').textContent!==label)$('roomRoute').textContent=label;
+  $('roomRoute').classList.toggle('wait',waiting)
+ }
+ function greet(){
+  session.greeted=performance.now();
+  server.send({...pose(),ticket:session.ticket,attempt:session.attempt})
+ }
+ function openRoute(route){
+  const s=session,now=performance.now();
+  const entry=s.routes[route]={ready:false};
+  const active=()=>session===s&&s.routes[route]===entry;
+  const timeout=host?11000:route==='relay'?5400:s.attempt?6300:3400;
+  entry.expires=now+timeout;
+  if(!host){
+   s.attempt++;
+   $('connectStep').textContent=route==='relay'?'正在尝试加密中转…':s.attempt===1?'正在连接房主…':'正在重新连接房主…'
+  }
+  function failed(reason){
+   if(!active())return;
+   delete s.routes[route];
+   if(host){
+    for(const c of [...pending,...links.values()])if(c.route===route)drop(c)
+    s.retry[route]=performance.now()+Math.min(24000,1400*2**s.tries[route]++)+Math.random()*400
+   }else{
+    const wasPlaying=!!lastWorld;
+    if(wasPlaying){
+     s.deadline=performance.now()+reconnectMs;
+     notice('网络中断，正在自动重连…')
+    }
+    if(reason==='missing')s.missing=true;
+    lastWorld=0;server=null;
+    // Retry a working relay first. A slow WebRTC handshake may have been
+    // the reason this guest needed the relay in the first place.
+    s.next=wasPlaying||route==='rtc'?'relay':'rtc';
+    s.delay=performance.now()+(s.failures++?Math.min(3500,350*s.failures)+Math.random()*250:0)
+   }
+   entry.net?.close();
+   updateUI()
+  }
+  entry.failed=failed;
+  function ready(up){
+   if(!active())return;
+   entry.ready=up;
+   if(host&&up){
+    entry.live=true;
+    s.tries[route]=0;
+    if(me<0){me=0;add(0,pose());broadcast()}
+   }
+   if(host&&me>=0)routeLabel()
+  }
+  function connected(c){
+   if(!active()){c.close();return}
+   if(host){accept(c);return}
+   server=c;
+   c.ondata=m=>{if(active()&&server===c)receive(m)};
+   greet()
+  }
+  try{entry.net=window.roomNetwork[route]({host,code,ready,connected,failed})}
+  catch{failed('network')}
+ }
+ function tick(){
+  const s=session,now=performance.now();
+  if(!s)return;
+  if((me<0||!host&&!lastWorld)&&now>s.deadline){
+   leave(me>=0?'与房主失去连接，请重新加入。':s.missing?'未找到房间，请核对房间码并确认房主在线。':
+    '连接超时，请检查网络，确认双方已刷新到最新版。',true);return
+  }
+  if(host){
+   for(const route of ['rtc','relay']){
+    const entry=s.routes[route];
+    if(!entry&&now>=s.retry[route])openRoute(route);
+    else if(entry&&!entry.ready&&now>entry.expires&&!entry.live)entry.failed('network')
+   }
+   for(const c of pending)if(now-c.lastSeen>7000)drop(c,false);
+   for(const c of links.values())if(now-c.lastSeen>10000)drop(c);
+   for(const [id,r] of reserved)if(r.until<now){reserved.delete(id);notice('玩家 '+(id+1)+' 已离开')}
+   if(me>=0)broadcast(false)
+  }else if(lastWorld){
+   if(now-lastWorld>6500)s.routes[server.route].failed('stale');
+   else {const p=periodicPose();if(p)send(server,p)}
+  }else{
+   const entry=s.routes.rtc||s.routes.relay;
+   if(entry&&now>entry.expires)entry.failed('timeout');
+   if(server&&now-s.greeted>850)greet();
+   if(!s.routes.rtc&&!s.routes.relay&&now>=s.delay)openRoute(s.next)
+  }
+ }
+ function start(create){
+  if(session)return;
+  code=create?makeCode():parse($('roomCode').value);
+  if(!/^[A-HJ-NP-Z2-9]{10}$/.test(code)){info.textContent='请输入 10 位房间码或完整邀请链接。';return}
+  host=create;info.textContent='';lastWorld=0;
+  const prior=!host&&resume?.code===code&&resume.until>performance.now()?resume:null;
+  resume=null;
+  session={ticket:prior?.ticket||window.roomNetwork.randomId(),attempt:prior?.attempt||0,routes:{},retry:{rtc:0,relay:0},tries:{rtc:0,relay:0},
+   deadline:performance.now()+23000,failures:0,delay:0,next:'rtc'};
+  $('connectStep').textContent='正在创建房间…';
+  updateUI();tick();
+  timer=setInterval(tick,70)
+ }
+ window.addEventListener('online',()=>{
+  if(!session)return;
+  session.retry.rtc=session.retry.relay=session.delay=0;tick()
+ });
+ let hudKey;
+ function frame(dt){
+  const k=1-Math.exp(-dt*19),now=performance.now();
+  for(const r of others.values()){
+   r.fall=r.hp?0:Math.min(1,(now-r.downAt)/fallMs);
+   // Only predict the visual pose. Ease back to the confirmed position
+   // when a stream stalls, without extrapolating through a teleport.
+   const p=r.goal,s=r.sample,age=s?now-s.at:0;
+   const lead=Math.min(80,age)*Math.max(0,Math.min(1,(210-age)/110));
+   const dx=p.x-r.x+(s?.vx||0)*lead,dy=p.y-r.y+(s?.vy||0)*lead,dz=p.z-r.z+(s?.vz||0)*lead;
+   const dist=Math.hypot(dx,dy,dz),angle=p.yaw-r.yaw+(s?.spin||0)*lead;
+   const t=dist>12?1:k;
+   r.x+=dx*t;r.y+=dy*t;r.z+=dz*t;
+   r.yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*t;
+   r.step+=Math.min(.38,dist*t)*4.4;
+   r.stride+=(Math.min(1,dist*5)-r.stride)*t
+  }
+  const hp=state.hp,safe=members.get(me)?.safe;
+  const elapsed=hp?0:now-state.downAt;
+  state.fall=Math.min(1,elapsed/fallMs);
+  const seconds=Math.max(1,Math.ceil((recoveryMs-elapsed)/1000));
+  const driving=state.mode==='car';
+  const key=[hp,safe,me,state.pulse,seconds,driving,state.carHp].join();
+  if(key===hudKey)return;
+  hudKey=key;
+  document.body.classList.toggle('down',!hp);
+  $('pulseExit').disabled=!hp;
+  $('vitals').hidden=!state.pulse||driving;
+  $('carDurability').textContent=state.carHp;
+  $('recovery').hidden=!!hp||state.pulse;
+  $('recovery').textContent=hp?'':'倒地 · '+seconds+' 秒后恢复';
+  $('hpNumber').textContent=hp;$('hpFill').style.width=hp+'%';
+  $('hpNote').textContent=!hp?'倒地 · '+seconds+' 秒后恢复':safe?'保护中':'';
+  $('vitals').style.setProperty('--life',hp<=25?'#ff7266':hp<=50?'#ffc15a':'#64e5ad')
+ }
+ $('roomBtn').onclick=show;
+ $('roomClose').onclick=$('playRoom').onclick=()=>dialog.close();
+ $('hostRoom').onclick=()=>start(true);
+ $('enterRoom').onsubmit=e=>{e.preventDefault();start(false)};
+ $('leaveRoom').onclick=$('cancelRoom').onclick=()=>leave();
+ $('copyRoom').onclick=async()=>{
+  const url='https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/#room='+code;
+  try{await navigator.clipboard.writeText(url);info.textContent='邀请链接已复制。'}
+  catch{info.textContent='可直接分享房间码 '+code}
+ };
+ window.addEventListener('pagehide',()=>leave());
+ function invitation(){
+  if(session||!/^#room=/i.test(location.hash))return;
+  $('roomCode').value=parse(location.hash);
+  show()
+ }
+ window.addEventListener('hashchange',invitation);
+ invitation();
+ return room
+};
