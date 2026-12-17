@@ -1032,9 +1032,13 @@ class CampusMap{
    else fill((f.exteriorV5||f.exteriorV4)?{...f,points:f.exteriorV5||f.exteriorV4}:f,color)
   }
  }
- fit(){
+ fit(nearPlayer=false){
   this.tracking=null;
-  let a=$('atlas');this.cx=center[0];this.cy=center[1];this.scale=this.min=.92*Math.min(a.clientWidth/(xmax-xmin),a.clientHeight/(ymax-ymin));this.paint(true)
+  const atlas=$('atlas'),width=atlas.clientWidth,height=atlas.clientHeight;
+  this.min=.92*Math.min(width/(xmax-xmin),height/(ymax-ymin));
+  [this.cx,this.cy]=nearPlayer?pos():center;
+  this.scale=nearPlayer?clamp(Math.min(width,height)/330,this.min,1.6):this.min;
+  this.paint(true)
  }
  zoom(k){this.scale=clamp(this.scale*k,this.min,6);this.paint(true)}
  paint(full=false){
@@ -1137,18 +1141,27 @@ function list(){
  }
  select(q?arr[0]:chosen)
 }
-function openMap(){if(state.pulse||state.hp===0)return;
- stop();$('settings').hidden=true;dialog.showModal();query.value='';map.fit();list();$('fit').focus()
+function openMap(){
+ if(dialog.open||state.hp===0&&!state.pulse)return;
+ const combat=!!state.pulse;
+ stop();$('settings').hidden=true;
+ dialog.classList.toggle('combat-map',combat);
+ $('mapTitle').textContent=combat?'对战地图':'闵行校区';
+ $('mapTravelActions').hidden=$('airview').hidden=combat;
+ dialog.showModal();$('mini').setAttribute('aria-expanded','true');
+ query.value='';map.fit(combat);list();$('mapClose').focus()
 }
 query.oninput=list;query.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('matches').querySelector('button')?.click()};
 function locateFriend(id){
- if(state.pulse||!state.room.others.has(id))return;
+ if(!state.room.others.has(id))return;
  if(!dialog.open)openMap();
+ if(!dialog.open)return;
  map.tracking=id;map.scale=Math.max(map.scale,1.5);map.paint(true)
 }
-$('mini').onclick=()=>state.pulse?state.room.show():openMap();
+$('mini').onclick=openMap;
+dialog.addEventListener('close',()=>$('mini').setAttribute('aria-expanded','false'));
 $('searchBtn').onclick=openMap;
-$('airview').onclick=()=>{dialog.close();overview()};
+$('airview').onclick=()=>{if(state.pulse||state.hp===0)return;dialog.close();overview()};
 $('plus').onclick=()=>map.zoom(1.5);$('minus').onclick=()=>map.zoom(1/1.5);$('fit').onclick=()=>map.fit();
 atlas.onwheel=e=>{e.preventDefault();map.zoom(Math.exp(-e.deltaY*.0015))};
 let mpress;
@@ -1168,10 +1181,11 @@ atlas.onpointerup=e=>{
 };
 atlas.onpointercancel=()=>mpress=null;
 $('warp').onclick=()=>{
+ if(state.pulse||state.hp===0)return;
  const key=exact10(normalize10(query.value)),s=d.views12[key]||d.views10[key];dialog.close();
  if(state.mode!=='car'&&s&&s.place===chosen.f.id){home();setShot(s);hint(s.title)}else teleport(chosen)
 };
-$('go').onclick=()=>{dialog.close();if(state.mode==='fly')change('walk');nav.start(chosen)};
+$('go').onclick=()=>{if(state.pulse||state.hp===0)return;dialog.close();if(state.mode==='fly')change('walk');nav.start(chosen)};
 $('cancel').onclick=()=>nav.stop();
 const landmark=id=>places.find(o=>o.f.id===id);
 function openTour(){if(state.pulse||state.hp===0)return;
@@ -1393,10 +1407,16 @@ window.addEventListener('keydown',e=>{
  if(hub.open){
   if(e.code==='KeyB'){e.preventDefault();if(!e.repeat)toggleMusic()}
   if(e.code==='KeyV'){e.preventDefault();if(!e.repeat){hub.close();pulse.key(e)}}
+  if(e.code==='KeyM'){e.preventDefault();if(!e.repeat){hub.close();openMap()}}
   return
  }
  if($('tour').open){if(e.code==='KeyG'&&e.target!==$('viewQuery')&&!e.repeat){e.preventDefault();$('tour').close()}return}
- if(dialog.open||$('help').open){if(e.code==='KeyM'&&dialog.open&&e.target!==query&&!e.repeat){e.preventDefault();dialog.close()}return}
+ if(dialog.open||$('help').open){
+  if(dialog.open&&e.code==='KeyM'&&e.target!==query){
+   e.preventDefault();if(!e.repeat)dialog.close()
+  }
+  return
+ }
  if(e.code==='Tab'){e.preventDefault();if(!e.repeat)menu();return}
  if(e.target.tagName==='SELECT'&&e.code!=='KeyM')return;
  if(e.code==='KeyL'){e.preventDefault();if(!e.repeat)state.room?.show();return}
@@ -1404,16 +1424,17 @@ window.addEventListener('keydown',e=>{
  if(e.target===musicBtn&&(e.code==='Space'||e.code==='Enter'))return;
  if(e.code==='KeyB'){e.preventDefault();if(!e.repeat)toggleMusic();return}
  playMusic();
+ if(e.code==='KeyM'){e.preventDefault();if(!e.repeat)openMap();return}
  if(pulse.key(e)){e.preventDefault();return}
  if(['Minus','Equal','NumpadSubtract','NumpadAdd'].includes(e.code)||e.key==='+'||e.key==='-'){
   e.preventDefault();nudge(['Minus','NumpadSubtract'].includes(e.code)||e.key==='-'?-1:1);return
  }
  if(/^(Key[WASD]|Arrow|Space|Escape)/.test(e.code))preview.cancel();
- let a={KeyP:()=>preview.toggle(),KeyG:openTour,Digit1:()=>change('walk'),Digit2:()=>change('bike'),Digit3:()=>change('fly'),Digit4:()=>change('car'),KeyM:openMap,KeyH:()=>{$('hud').hidden=$('menuBtn').hidden=!$('hud').hidden},KeyF:()=>$('full').click(),Space:jump,Escape:()=>{$('settings').hidden=true;pacePanel(false)}};
+ let a={KeyP:()=>preview.toggle(),KeyG:openTour,Digit1:()=>change('walk'),Digit2:()=>change('bike'),Digit3:()=>change('fly'),Digit4:()=>change('car'),KeyH:()=>{$('hud').hidden=$('menuBtn').hidden=!$('hud').hidden},KeyF:()=>$('full').click(),Space:jump,Escape:()=>{$('settings').hidden=true;pacePanel(false)}};
  if(e.code in a){e.preventDefault();if(!e.repeat)a[e.code]()}
  if(/^(Key[WASDQE]|Arrow|Shift|Space)/.test(e.code)){e.preventDefault();keys.add(e.code)}
 });
-window.onkeyup=e=>{keys.delete(e.code)};window.onblur=stop;window.onresize=()=>{if(dialog.open)map.fit()};
+window.onkeyup=e=>{keys.delete(e.code)};window.onblur=stop;window.onresize=()=>{if(dialog.open)map.fit(state.pulse)};
 let drag;
 v.onpointerdown=e=>{if(state.pulse)return pulse.down(e);preview.cancel();if(e.button===0&&!document.pointerLockElement){v.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,0]}};
 v.onpointermove=e=>{
@@ -1497,11 +1518,11 @@ function frame(t){
   else if(!document.querySelector('dialog[open]')){if(preview.active)preview.update(t);else control.update(dt)}
   state.camera=cam.view();state.dt=dt;state.elapsed=t/1000;
   if(state.pulse)pulse.frame(state.camera,dt,t);
-  if(t-stamp>135&&(!state.pulse||room.others.size)){
+  if(t-stamp>135){
    stamp=t;
    if(!state.pulse)nav.tick();
-   map.paint();
-   if(dialog.open&&(room.others.size||map.badges?.length))map.paint(true);
+   if(dialog.open)map.paint(true);
+   else if(!$('hud').hidden)map.paint();
    if(!state.pulse){
     // The dining hall's entrance is closer to the dormitory centroid than its own.
     $('near').textContent=dist(pos(),thirdEntrance)<12?'第三餐饮大楼':

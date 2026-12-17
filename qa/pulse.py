@@ -25,6 +25,29 @@ def desktop(p):
     key, el = p.keyboard.press, p.locator
     position = '[campus.state.player.x, campus.state.player.y]'
     start = p.evaluate(position)
+    expect(el('#mini')).to_be_visible()
+    radar, menu, belt = (el(selector).bounding_box() for selector in ('#mini','#menuBtn','#belt'))
+    assert radar['x']<30 and radar['y']<30
+    assert radar['y']+radar['height']<=menu['y']
+    assert radar['x']+radar['width']<=belt['x']
+    key('m')
+    expect(el('#map')).to_be_visible()
+    expect(el('#mapTitle')).to_have_text('对战地图')
+    assert p.evaluate("campus.map.scale > campus.map.min")
+    center = p.evaluate('[campus.map.cx,campus.map.cy]')
+    assert center == start, center
+    expect(el('#warp')).to_be_hidden()
+    expect(el('#airview')).to_be_hidden()
+    el('#query').fill('理科楼连廊')
+    el('#matches button').first.click()
+    assert p.evaluate("campus.map.cx < -800")
+    p.evaluate("document.getElementById('warp').click()")
+    assert p.evaluate(position) == start
+    assert el('#map').evaluate('map=>map.open')
+    el('#plus').click()
+    key('m')
+    expect(el('#map')).to_be_hidden()
+    assert p.evaluate(position) == start
     ammo = el('#pulseAmmo')
     key('r')
     expect(el('#pulse')).to_be_visible()
@@ -80,7 +103,7 @@ def desktop(p):
     assert p.evaluate("""['scene','blaster'].every(id=>
         document.getElementById(id).getContext('webgl2').getError()===0)""")
 
-    for code, slot in [('2',2),('3',3),('4',3),('g',3),('m',3),('p',3),('1',1)]:
+    for code, slot in [('2',2),('3',3),('4',3),('g',3),('p',3),('1',1)]:
         key(code)
         assert p.evaluate('campus.state.slot')==slot
         assert p.evaluate("campus.state.mode==='walk' && campus.state.pulse")
@@ -94,6 +117,10 @@ def desktop(p):
         assert p.evaluate('i=>campus.state.arena.effects.filter(e=>e.item===i).length',item)==1
     assert p.evaluate("document.getElementById('scene').getContext('webgl2').getError()===0")
     key('v')
+    key('m')
+    expect(el('#mapTitle')).to_have_text('闵行校区')
+    expect(el('#warp')).to_be_visible()
+    key('m')
     for number, mode in enumerate(['walk', 'bike', 'fly', 'car'], 1):
         key(str(number))
         expect(el('#pulse')).to_be_hidden()
@@ -103,6 +130,16 @@ def desktop(p):
 
 
 def mobile(p):
+    expect(p.locator('#mini')).to_be_visible()
+    radar, menu, belt = (p.locator(selector).bounding_box() for selector in ('#mini','#menuBtn','#belt'))
+    assert radar['x']<25 and radar['y']<25
+    assert radar['y']+radar['height']<=menu['y']
+    assert radar['x']+radar['width']<=belt['x']
+    p.locator('#mini').tap()
+    expect(p.locator('#map')).to_be_visible()
+    expect(p.locator('#warp')).to_be_hidden()
+    p.locator('#mapClose').tap()
+    expect(p.locator('#map')).to_be_hidden()
     count = p.evaluate('renderer.stats.marks')
     p.locator('#pulseFire').tap()
     p.wait_for_function('n => renderer.stats.marks > n', arg=count)

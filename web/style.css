@@ -209,20 +209,36 @@ body.down :is(#pulse,#move){display:none}
 body.down #vitals>:not(#hpNote){display:none}
 body.down #hpNote{font-size:15px;padding:3px 5px}
 #pulse:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,#101b2826 100%)}
-body.shooting #hud{z-index:2}
-body.shooting #hud>*:not(.mobile):not(.credit):not(#mini),body.shooting .mobile>*:not(#move),body.shooting:not(.withFriends) #mini{display:none}
+body.shooting{
+ --combat-hud-top:max(20px,env(safe-area-inset-top));
+ --combat-hud-right:max(24px,env(safe-area-inset-right));
+ --combat-hud-left:max(24px,env(safe-area-inset-left));
+ --combat-map-width:182px;
+ --combat-map-height:142px;
+}
+body.shooting #hud{z-index:2;top:var(--combat-hud-top);left:var(--combat-hud-left)}
+body.shooting #hud>*:not(.mobile):not(.credit):not(#mini),body.shooting .mobile>*:not(#move){display:none}
 body.withFriends #mini{display:block}
-body.withFriends #mini .north{right:5px;top:5px;width:16px;height:16px;font:700 10px/16px system-ui}
+body.withFriends #mini .north,body.shooting #mini .north{right:5px;top:5px;width:16px;height:16px;font:700 10px/16px system-ui}
+body.shooting #mini{display:block;top:0;right:auto;bottom:auto;left:0;width:var(--combat-map-width);height:var(--combat-map-height)}
 body.shooting #mini .detail{display:none}
 body.shooting #miniCanvas{height:100%}
-body.shooting.withFriends #mini{width:180px;height:140px}
+.miniShortcut{display:none}
+body.shooting .miniShortcut{display:block;position:absolute;top:5px;left:6px;color:#1b3333;background:#fffef5f0}
 @media(pointer:coarse),(max-width:670px),(max-height:500px){
- body.withFriends #mini,body.shooting.withFriends #mini{top:62px;bottom:auto;width:156px;height:156px}
- body.shooting.withFriends #mini{height:120px}
+ body.withFriends:not(.shooting) #mini{top:62px;bottom:auto;width:156px;height:156px}
  body.withFriends #routeBox{top:225px}
+ body.shooting{
+  --combat-hud-top:max(10px,env(safe-area-inset-top));
+  --combat-hud-right:max(10px,env(safe-area-inset-right));
+  --combat-hud-left:max(10px,env(safe-area-inset-left));
+  --combat-map-width:146px;
+  --combat-map-height:110px;
+ }
+ body.shooting .miniShortcut{display:none}
 }
 @media(max-height:500px){
- body.withFriends #mini,body.shooting.withFriends #mini{top:58px;width:156px;height:120px}
+ body.withFriends:not(.shooting) #mini{top:58px;width:156px;height:120px}
  body.withFriends #routeBox{top:65px;max-width:calc(100% - 324px)}
  body.withFriends #mini .detail{display:none}
  body.withFriends #miniCanvas{height:100%}
@@ -328,7 +344,7 @@ body.shooting #vitals i{border-radius:1px;mask-image:repeating-linear-gradient(9
 .shooting #hub #combatTips{display:block}
 #tools{padding:8px 14px;pointer-events:none}
 .shooting #menuBtn,#belt{background:#112028dc;color:#f5f8f6;border:1px solid #ffffff40;border-radius:9px;box-shadow:0 3px 15px #13232426;backdrop-filter:blur(12px)}
-#belt{position:absolute;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));pointer-events:auto;padding:4px}
+#belt{position:absolute;top:var(--combat-hud-top);right:var(--combat-hud-right);pointer-events:auto;padding:4px}
 .slots{display:flex;gap:3px}
 #belt .slots button{height:34px;border-radius:5px;font-size:13px;padding:0 9px;gap:6px}
 #belt .slots b{font:700 12px system-ui;color:#a5bfbe}
@@ -342,7 +358,6 @@ body.shooting #vitals i{border-radius:1px;mask-image:repeating-linear-gradient(9
 @media(max-width:670px){
  #menuBtn{top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));height:40px;padding:0 12px;font-size:13px;gap:6px}
  .shooting #menuBtn small{display:none}
- #belt{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
  #belt .slots b{display:none}
  #belt .slots button{padding:0 7px;font-size:12px}
  #hub .modes [data-mode]{flex-direction:column;gap:1px}
@@ -362,3 +377,25 @@ body.battleDriving.shooting .mobile :is(#look,#action,#extra){display:grid}
  background:#173a35;color:white;border:1px solid #ffffff65;box-shadow:0 3px 12px #13232440}
 .vehicleLegend{position:absolute;right:12px;bottom:24px;padding:4px 7px;
  border-radius:5px;background:#fffefaeb;color:#21594b;font-size:12px;pointer-events:none}
+
+#map.combat-map .vehicleLegend{right:auto;left:10px;bottom:51px}
+@media(max-width:670px) and (min-height:501px){
+ #map.combat-map[open]{grid-template-rows:minmax(0,2fr) minmax(0,1fr)}
+}
+@media(max-height:500px) and (min-width:650px){
+ body.shooting{
+  --combat-map-width:132px;
+  --combat-map-height:98px;
+ }
+}
+
+body.shooting #menuBtn{
+ top:calc(var(--combat-hud-top) + var(--combat-map-height) + 8px);
+ left:var(--combat-hud-left);
+}
+@media(max-width:360px){
+ body.shooting{
+  --combat-map-width:clamp(106px,calc(100vw - 197px),132px);
+  --combat-map-height:102px;
+ }
+}

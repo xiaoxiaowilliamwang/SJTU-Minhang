@@ -66,7 +66,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter,exitCar,boardCar
    if(!e.repeat&&item>=1&&item<=3)select(item);
    return true
   }
-  if(['KeyM','KeyG','KeyP','Minus','Equal','NumpadAdd','NumpadSubtract'].includes(e.code))return true;
+  if(['KeyG','KeyP','Minus','Equal','NumpadAdd','NumpadSubtract'].includes(e.code))return true;
   if(e.code==='Escape')resetInput();
   return e.code==='KeyH'
  }

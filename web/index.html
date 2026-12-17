@@ -52,7 +52,7 @@
  <div class="choices">
  <button id="tourBtn" title="地标直达 G" aria-haspopup="dialog" aria-controls="tour"><svg><use href="#i-map"/></svg>地标直达 <kbd>G</kbd></button><button id="searchBtn" title="搜索地点 M"><svg><use href="#i-search"/></svg>校园地图 <kbd>M</kbd></button>
  </div></div>
- <div id="combatTips">步行对战按 1–3 切换装备，按 R 换弹。靠近地图上标记的车辆，按 E 上下车。返回游览后可切换交通方式和使用地图。</div>
+ <div id="combatTips">步行对战按 1–3 切换装备，按 R 换弹。靠近地图上标记的车辆，按 E 上下车。按 M 查看对战地图。</div>
  <div id="quality" role="radiogroup" aria-labelledby="qualityTitle" aria-describedby="qualityHint">
   <div class="row"><h3 id="qualityTitle">画质</h3><small id="qualityHint" aria-live="polite"></small></div>
   <label><input type="radio" name="quality" value="auto" checked><span>自动</span></label>
@@ -78,7 +78,7 @@
 </dialog>
 <div id="hud">
 <div id="routeBox" class="panel" hidden><svg id="pointer"><use href="#i-arrow"/></svg><div><strong id="destination"></strong><small id="eta"></small></div><button id="follow" hidden aria-pressed="false" title="沿路线自动行进，按 P 切换">自动跟随</button><button id="cancel" title="结束导航">×</button></div>
-<button id="mini" class="panel"><canvas id="miniCanvas"></canvas><span class="north">N</span><span class="detail"><svg><use href="#i-map"/></svg><b id="near">闵行校区</b><kbd>M</kbd></span></button>
+<button id="mini" class="panel" aria-label="打开地图" aria-keyshortcuts="M" aria-controls="map" aria-haspopup="dialog" aria-expanded="false"><canvas id="miniCanvas"></canvas><span class="north">N</span><kbd class="miniShortcut" aria-hidden="true">M</kbd><span class="detail"><svg><use href="#i-map"/></svg><b id="near">闵行校区</b><kbd>M</kbd></span></button>
 <div id="mobileSpeed" class="panel" hidden></div>
 <div id="hint" class="panel"></div>
 <div id="tools" class="panel"><span id="status"></span></div>
@@ -107,13 +107,13 @@
 <div id="shortcuts"></div>
 <p id="noShot" hidden>没有匹配的视角。可在「全部地点」中查找楼名。</p>
 </dialog>
-<dialog id="map">
+<dialog id="map" aria-labelledby="mapTitle">
 <aside>
-<div class="row"><h2>闵行校区</h2><button class="close">×</button></div>
+<div class="row"><h2 id="mapTitle">闵行校区</h2><button class="close" id="mapClose" aria-label="关闭地图">×</button></div>
 <div class="search"><svg><use href="#i-search"/></svg><input type="search" id="query" placeholder="搜索建筑、校门、湖泊" autocomplete="off"></div>
 <div id="matches"></div>
 <div id="friendFocus" hidden><b id="friendName"></b><small id="friendPlace"></small></div>
-<div id="choice"><b id="selected"></b><small id="info"></small><div class="row"><button id="warp">传送至附近</button><button class="primary" id="go">开始导航</button></div></div>
+<div id="choice"><b id="selected"></b><small id="info"></small><div class="row" id="mapTravelActions"><button id="warp">传送至附近</button><button class="primary" id="go">开始导航</button></div></div>
 </aside>
 <main>
 <canvas id="atlas"></canvas>
@@ -136,7 +136,7 @@
 <dt>− / +</dt><dd>调节当前模式速度。点击菜单中的速度表可微调或重置。汽车最高 30 km/h，Shift 可缩短加速时间。</dd>
 <dt>P</dt><dd>导航时自动跟随，移动即可接管</dd>
 <dt>G</dt><dd>搜索地标，按回车直达</dd>
-<dt>M</dt><dd>打开地图</dd>
+<dt>M</dt><dd>打开或关闭地图。对战时可查看地图和玩家位置。</dd>
 <dt>L</dt><dd>联机开房或加入好友。切换到对战时会离开游览车辆。对战中按 E 上下车，撞人扣 50 点，车身也会受击。</dd>
 <dt>B</dt><dd>开启或关闭背景音乐，也可使用菜单里的音乐开关</dd>
 <dt>V</dt><dd>进入对战或返回游览。左键射击，按住可连发，右键聚焦。按 Esc 释放鼠标。手机滑动转向，按住准星按钮射击。</dd>

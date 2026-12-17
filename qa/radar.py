@@ -14,8 +14,9 @@ def check(browser, mobile=False):
         window.roomNetwork.rtc=({connected})=>{connected(link)};
         const {x,y,z}=campus.state.player;
         window.world=(offsets)=>{
-            const me={x,y,z,id:5,yaw:0,hp:100,mode:'walk',play:false};
-            link.ondata({you:5,players:[me,...offsets.map(([dx,dy],id)=>({...me,id,x:x+dx,y:y+dy}))],effects:[]})
+            const me={x,y,z,id:5,yaw:0,hp:100,mode:'walk',play:!!campus.state.pulse,carHp:100,vehicle:null};
+            link.ondata({you:5,players:[me,...offsets.map(([dx,dy],id)=>({...me,id,x:x+dx,y:y+dy}))],
+                effects:[],fleet:campus.state.cars.map(({restoreAt,...car})=>car)})
         };
         const c=document.querySelector('#miniCanvas').getContext('2d'),paint=c.fillText.bind(c);
         window.positions=()=>{
@@ -85,16 +86,20 @@ def check(browser, mobile=False):
     markers('battle')
     p.screenshot(path='build/radar-battle-'+str(mobile)+'.jpg')
     p.locator('#mini').click()
-    expect(p.locator('#room')).to_be_visible()
-    assert not p.locator('#roster button').count()
-    p.locator('#playRoom').click()
+    expect(p.locator('#map')).to_be_visible()
+    expect(p.locator('#mapTravelActions')).to_be_hidden()
+    assert p.evaluate('campus.map.badges.length===5')
+    badge = p.evaluate('campus.map.badges.find(b=>b.id===2)')
+    p.locator('#atlas').click(position=dict(x=badge['x'], y=badge['y']))
+    expect(p.locator('#friendName')).to_contain_text('玩家 3')
+    p.keyboard.press('m')
     assert p.evaluate('campus.state.pulse && !document.querySelector("#map").open')
     p.evaluate('world([[0,0]])')
     p.wait_for_timeout(220)
     assert len(p.evaluate('positions()')) == 1
     p.keyboard.press('l')
     p.locator('#leaveRoom').click()
-    expect(p.locator('#mini')).to_be_hidden()
+    expect(p.locator('#mini')).to_be_visible()
     assert not errors, errors
     p.close()
     print('Radar OK', 'touch' if mobile else 'desktop', flush=True)
