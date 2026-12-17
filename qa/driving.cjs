@@ -5,8 +5,8 @@ const doc={getElementById(id){
  return els.get(id)
 },addEventListener(){},querySelectorAll(){return []}};
 const box={URLSearchParams,window:{},location:{search:''},document:doc,performance,setTimeout(){},clearTimeout(){},console,innerWidth:1280,innerHeight:800};
-vm.runInNewContext(fs.readFileSync('web/data.js','utf8')+'\n'+app.slice(app.indexOf('const $='),app.indexOf('const control=new PlayerController'))+'\nthis.out={player,nav,preview,collision,d,dist,state,places,teleport,change,keys,control:new PlayerController,cam:new CameraController,drive,rates,setRate,turn,net,pos,getRoads:()=>lanes}}catch(e){throw e}',box);
-const {player,nav,preview,collision,d,dist,state,places,teleport,change,keys,control,cam,drive,rates,setRate,turn,net,pos,getRoads}=box.out;
+vm.runInNewContext(fs.readFileSync('web/data.js','utf8')+'\n'+app.slice(app.indexOf('const $='),app.indexOf('const control=new PlayerController'))+'\nthis.out={combatSpawns,canBoardCar,player,nav,preview,collision,d,dist,state,places,teleport,change,keys,control:new PlayerController,cam:new CameraController,drive,rates,setRate,turn,net,pos,getRoads:()=>lanes}}catch(e){throw e}',box);
+const {combatSpawns,canBoardCar,player,nav,preview,collision,d,dist,state,places,teleport,change,keys,control,cam,drive,rates,setRate,turn,net,pos,getRoads}=box.out;
 const find=id=>places.find(o=>o.f.id===id);
 const home='welcome11',upper='r17362243',library='w279301643',south='w154260410',east='w279490034',third='w279301641';
 const sample=[upper,library,south,east,third,'w279301638','w279302450','w219751253','sjtu300','w1467754477','w160630448'];
@@ -56,6 +56,15 @@ for(const selected of [1,5,17,30,91]){
 origin();setRate(30);
 const roads=getRoads(),heading=player.yaw;
 assert.ok(roads.lanes.length>6000);
+assert.equal(combatSpawns.length,7);
+for(const car of combatSpawns){
+ assert.ok(roads.ground(car.x,car.y,car.yaw)>=0,'interactive car has ground clearance');
+ assert.ok(roads.ground(car.x+5*Math.sin(car.yaw),car.y+5*Math.cos(car.yaw),car.yaw)>=0,'car can pull away');
+ assert.ok([-1,1].some(side=>{
+  const x=car.x+side*1.65*Math.cos(car.yaw),y=car.y-side*1.65*Math.sin(car.yaw),z=collision.floor(x,y);
+  return z>=0&&canBoardCar({x,y,z},car)
+ }),'walk-up access to parked car')
+}
 assert.equal(roads.floor(317.005,-175.319,.3538),-1,'keep car routing off the forecourt');
 assert.ok(roads.ground(317.005,-175.319,.3538)>=0,'free drive on the East Upper forecourt');
 const byId=new Map(d.roads.map(r=>[r.id,r]));

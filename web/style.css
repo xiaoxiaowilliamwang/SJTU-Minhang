@@ -356,3 +356,9 @@ body.battleDriving :is(#blaster,#reticle,#pulseFire,#belt .slots,#belt #itemInfo
 body.battleDriving.shooting .mobile :is(#look,#action,#extra){display:grid}
 #battleDrive{display:flex;align-items:center;gap:10px;padding:3px 5px}
 #battleExitCar{padding:4px 8px;border-radius:5px;background:#fff2}
+
+#battleBoard{position:absolute;left:50%;bottom:19%;transform:translateX(-50%);
+ pointer-events:auto;display:flex;align-items:center;gap:7px;padding:8px 14px;border-radius:8px;
+ background:#173a35;color:white;border:1px solid #ffffff65;box-shadow:0 3px 12px #13232440}
+.vehicleLegend{position:absolute;right:12px;bottom:24px;padding:4px 7px;
+ border-radius:5px;background:#fffefaeb;color:#21594b;font-size:12px;pointer-events:none}

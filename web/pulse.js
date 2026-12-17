@@ -1,7 +1,7 @@
 'use strict';
 // The view model lives on a transparent canvas. Impact marks are drawn in the
 // scene's own depth buffer, so the player can move past them or cover them up.
-window.createPulseGame=function({canvas,player,state,turn,enter,exitCar}){
+window.createPulseGame=function({canvas,player,state,turn,enter,exitCar,boardCar,nearbyCar}){
  const $=id=>document.getElementById(id),layer=$('pulse'),prop=$('blaster'),fire=$('pulseFire');
  const sound=window.createPulseSound(),soundKey='sjtu.pulse.sound';
  const capacity=30,reloadSeconds=1.35,reloadBtn=$('pulseReload');
@@ -56,7 +56,10 @@ window.createPulseGame=function({canvas,player,state,turn,enter,exitCar}){
   if(state.hp===0)return true;
   if(e.code==='KeyV'){if(!e.repeat)state.pulse?close():open();return true}
   if(!state.pulse)return false;
-  if(state.mode==='car'&&e.code==='KeyE'){if(!e.repeat)exitCar();return true}
+  if(e.code==='KeyE'){
+   if(!e.repeat)state.mode==='car'?exitCar():boardCar();
+   return true
+  }
   if(e.code==='KeyR'){if(!e.repeat)reload();return true}
   if(/^(Digit|Numpad)[0-9]$/.test(e.code)){
    const item=+e.code.at(-1);
@@ -71,6 +74,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter,exitCar}){
   const driving=state.mode==='car';
   document.body.classList.toggle('battleDriving',driving);
   $('battleDrive').hidden=!driving;
+  $('battleBoard').hidden=driving||!state.hp||!nearbyCar();
   if(driving){
    resetInput();state.imprint=null;zoom=0;
    return
@@ -165,6 +169,7 @@ window.createPulseGame=function({canvas,player,state,turn,enter,exitCar}){
  $('pulseBtn').onclick=open;$('pulseExit').onclick=close;
  reloadBtn.onclick=reload;
  $('battleExitCar').onclick=exitCar;
+ $('battleBoard').onclick=boardCar;
  $('pulseSound').onclick=()=>{
   audio=!audio;syncSound();sound.enable(audio);
   try{localStorage.setItem(soundKey,audio?'on':'off')}catch{}

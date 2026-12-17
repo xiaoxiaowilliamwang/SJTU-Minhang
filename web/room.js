@@ -1,6 +1,6 @@
 'use strict';
 // A room can mix WebRTC guests and encrypted WebSocket guests. Only the host owns slots, HP and timers.
-window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar}){
+window.createRoom=function({state,stop,meet,ground,locate,contact,push,enterCar,exitCar,exitSpot,canBoard,spawns}){
  const $=id=>document.getElementById(id),dialog=$('room'),info=$('roomInfo');
  const colors=['#258ad4','#ed7d38','#209b80','#ab72dc','#d45065','#c5a321'];
  const modes={walk:'步行',bike:'骑行',fly:'飞行',car:'汽车'};
@@ -13,7 +13,7 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
  };
  const members=new Map,links=new Map,others=new Map;
  let session,server,resume,code='',me=-1,host=false,timer,lastWorld,toast,rosterKey='',lastHp=100;
- const room=state.room={others,colors,frame,tag,show,use,bearing,contactPedestrian};
+ const room=state.room={others,colors,frame,tag,show,use,bearing,contactPedestrian,board,unboard};
  function bearing(p){
   const dx=p.x-state.player.x,dy=p.y-state.player.y,meters=Math.round(Math.hypot(dx,dy));
   if(!meters)return '同一位置';
@@ -23,7 +23,72 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
  const arena=state.arena;
  const recoveryMs=3000,fallMs=900,carRecoveryMs=8000,carCapacity=100;
  const reconnectMs=16500,holdMs=21000;
- state.hp=100;state.fall=0;state.carHp=carCapacity;
+ const cars=state.cars=[];
+ let waitingExit=false;
+ state.hp=100;state.fall=0;state.carHp=carCapacity;state.vehicle=null;
+ function resetCar(id){return {id,...spawns[id],driver:null,hp:carCapacity,restoreAt:0}}
+ function resetCars(){cars.splice(0,cars.length,...spawns.map((_,id)=>resetCar(id)))}
+ resetCars();
+ function restoreCars(now){
+  for(const car of cars)if(!car.hp&&now>=car.restoreAt)Object.assign(car,resetCar(car.id));
+ }
+ function syncVehicle(p){
+  const previous=state.vehicle,vehicle=p.vehicle;
+  if(vehicle==null)waitingExit=false;
+  else if(waitingExit)return;
+  state.carHp=vehicle==null?carCapacity:cars[vehicle]?.hp??carCapacity;
+  if(vehicle===previous)return;
+  if(vehicle!=null&&!state.pulse)return;
+  state.vehicle=vehicle;
+  if(vehicle!=null)enterCar(p);
+  else if(previous!=null)exitCar(p)
+ }
+ function claim(p,id){
+  const car=cars[id];
+  if(!p?.hp||!p.play||p.mode!=='walk'||!car?.hp||car.driver!=null||!canBoard(p,car))return false;
+  car.driver=p.id;p.vehicle=id;p.mode='car';
+  Object.assign(p,{x:car.x,y:car.y,z:car.z,yaw:car.yaw});
+  return true
+ }
+ function release(p){
+  if(p?.vehicle==null)return;
+  const car=cars[p.vehicle];
+  car.driver=null;p.vehicle=null;p.mode='walk';
+  Object.assign(p,exitSpot(car))
+ }
+ function board(id){
+  if(!state.pulse||state.mode!=='walk'||!state.hp)return;
+  if(!session){
+   const solo={...pose(),id:-1,hp:state.hp,vehicle:null};
+   if(claim(solo,id))syncVehicle(solo);
+   return
+  }
+  if(me<0)return;
+  if(host){
+   applyPose(me,pose());
+   if(claim(members.get(me),id))broadcast()
+  }else if(lastWorld){send(server,pose());send(server,{board:id})}
+ }
+ function unboard(leaving=false){
+  if(state.vehicle==null)return;
+  const car=cars[state.vehicle],p=pose();
+  if(!session){
+   Object.assign(car,{x:p.x,y:p.y,z:p.z,yaw:p.yaw});
+   const solo={...p,vehicle:state.vehicle};
+   release(solo);syncVehicle(solo);
+   return
+  }
+  if(host){
+   applyPose(me,p);release(members.get(me));broadcast()
+  }else if(lastWorld){
+   waitingExit=true;
+   send(server,p);send(server,{unboard:true})
+  }
+  if(leaving&&state.vehicle!=null){
+   state.vehicle=null;
+   exitCar(exitSpot(p))
+  }
+ }
  function show(){
   stop();
   if(!dialog.open)dialog.showModal();
@@ -77,6 +142,8 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
  }
  function leave(reason='',remember=false){
   const old=session;
+  if(state.vehicle!=null){state.vehicle=null;exitCar(exitSpot(state.player))}
+  resetCars();waitingExit=false;
   // Let the same tab reclaim its held seat if the user retries after a timeout.
   resume=remember&&old&&!host?{code,ticket:old.ticket,attempt:old.attempt,until:performance.now()+holdMs}:null;
   session=null;
@@ -111,11 +178,18 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
    Object.hasOwn(modes,p.mode)&&typeof p.play==='boolean'&&(!p.play||p.mode==='walk'||p.mode==='car')
  }
  function add(id,p){
-  members.set(id,{id,...p,hp:100,safe:false,until:0,last:-Infinity,ready:[0,0,0,0],carHp:carCapacity,carUntil:0})
+  if(p.mode==='car'&&p.play)p={...p,mode:'walk'};
+  members.set(id,{id,...p,hp:100,safe:false,until:0,last:-Infinity,ready:[0,0,0,0],vehicle:null})
  }
  function applyPose(id,update){
   const p=members.get(id);
-  if(!p?.hp||update.mode==='car'&&p.carHp===0)return;
+  if(!p?.hp)return;
+  if(p.vehicle!=null){
+   if(!update.play){release(p);p.play=false;return}
+   if(update.mode!=='car')return;
+   const car=cars[p.vehicle];
+   Object.assign(car,{x:update.x,y:update.y,z:update.z,yaw:update.yaw})
+  }else if(update.play&&update.mode==='car')return;
   Object.assign(p,update)
  }
  function send(link,data){
@@ -136,7 +210,7 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
  }
  function checkContact(from,id,step){
   const car=members.get(from),person=members.get(id),now=performance.now();
-  if(car?.mode!=='car'||!car.carHp||!car.hp||person?.mode!=='walk'||person.play!==car.play||!person.hp||person.safe||
+  if(car?.mode!=='car'||!car.hp||car.play&&car.vehicle==null||person?.mode!=='walk'||person.play!==car.play||!person.hp||person.safe||
      now<(person.nextPush||0)||!step||![step.x,step.y,step.z,step.yaw].every(Number.isFinite))return;
   const travel=Math.hypot(step.x-car.x,step.y-car.y);
   // The driver reports the blocked substep. Check it against the host's
@@ -168,11 +242,16 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
   if(Math.hypot(x-p.x,y-p.y,z-p.z)>1.65)return;
   push(dx,dy);notice('被汽车撞到 · −50')
  }
+ // The pick buffer reserves 0–5 for players and 16+ for parked vehicles.
  function damage(from,id){
   const a=members.get(from),b=members.get(id),now=performance.now();
-  if(!a?.play||a.mode!=='walk'||!b?.play||!a.hp||!b.hp||a===b||b.safe||now-a.last<110)return;
+  if(!a?.play||a.mode!=='walk'||!a.hp||a.slot!==1||now-a.last<110)return;
+  if(id>=16){
+   if(hitParked(a,id-16)){a.last=now;broadcast()}
+   return
+  }
+  if(!b?.play||!b.hp||a===b||b.safe)return;
   if(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)>65)return;
-  if(a.slot!==1)return;
   a.last=now;impact(a,b,25);
   broadcast()
  }
@@ -183,18 +262,25 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
    b.z=Math.max(0,ground(b.x,b.y))
   }
  }
+ function hitParked(a,id){
+  const car=cars[id];
+  if(!car?.hp||car.driver!=null||Math.hypot(a.x-car.x,a.y-car.y,a.z-car.z)>65)return false;
+  hitVehicle(a,car,25);
+  return true
+ }
+ function hitVehicle(a,car,points){
+  car.hp=Math.max(0,car.hp-points);
+  if(!car.hp){
+   arena.burstCar(car);
+   car.restoreAt=performance.now()+carRecoveryMs;
+   release(members.get(car.driver))
+  }
+  if(a.id===me)notice(car.hp?'命中车辆 · −'+points:'车辆已摧毁');
+  else send(links.get(a.id),{carHit:car.hp,points})
+ }
  function impact(a,b,points){
-  if(b.mode==='car'){
-   b.carHp=Math.max(0,b.carHp-points);
-   if(!b.carHp){
-    arena.burstCar(b);
-    b.carUntil=performance.now()+carRecoveryMs;
-    b.mode='walk';
-    b.z=Math.max(0,ground(b.x,b.y))
-   }
-   const message=b.carHp?'命中车辆 · −'+points:'车辆已摧毁';
-   if(a.id===me)notice(message);
-   else send(links.get(a.id),{carHit:b.carHp,points});
+  if(b.vehicle!=null){
+   hitVehicle(a,cars[b.vehicle],points);
    return
   }
   takeHealth(b,points);
@@ -213,7 +299,11 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
   else {send(server,pose());send(server,{item,tilt})}
  }
  function tag(id){
-  if(me<0||!state.pulse||state.mode!=='walk'||!state.hp)return;
+  if(!state.pulse||state.mode!=='walk'||!state.hp)return;
+  if(me<0){
+   if(!session&&id>=16)hitParked({...pose(),id:me},id-16);
+   return
+  }
   if(host){applyPose(me,pose());damage(me,id)}
   else {send(server,pose());send(server,{target:id})}
  }
@@ -241,11 +331,10 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
   const self=members.get(me);
   if(!self)return;
   state.hp=self.hp;
-  state.carHp=self.carHp??carCapacity;
-  if(state.mode==='car'&&!state.carHp){
-   exitCar(self);
-   notice('车辆被摧毁 · 8 秒后可重新选车')
-  }
+  const previous=state.vehicle;
+  syncVehicle(self);
+  if(previous!=null&&state.vehicle==null&&!cars[previous]?.hp)
+   notice('车辆被摧毁 · 8 秒后在原停车点恢复');
   if(self.hp)state.fall=0;
   if(self.hp<lastHp){
    $('vitals').animate([{background:'#ac392e'},{background:'#132427d9'}],380);
@@ -274,17 +363,19 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
   arena.resolve(members,impact);
   session.busy=!!arena.effects.length;
   const now=performance.now(),players=[];
+  restoreCars(now);
+  if(cars.some(car=>!car.hp))session.busy=true;
   for(const p of members.values()){
    if(!p.hp&&now>=p.until){p.hp=100;p.safe=true;p.until=now+1800}
    if(p.safe&&now>=p.until)p.safe=false;
-   if(!p.carHp&&now>=p.carUntil){p.carHp=carCapacity;p.carUntil=0}
-   if(!p.hp||p.safe||!p.carHp)session.busy=true;
+   if(!p.hp||p.safe)session.busy=true;
    p.downMs=p.hp?undefined:Math.round(recoveryMs-(p.until-now));
-   const {last,until,ready,nextPush,carUntil,...publicPose}=p;
-   players.push(publicPose)
+   const {last,until,ready,nextPush,...publicPose}=p;
+   players.push({...publicPose,carHp:p.vehicle==null?carCapacity:cars[p.vehicle].hp})
   }
   const effects=arena.snapshot();
-  for(const [id,c] of links)if(members.has(id))send(c,{you:id,players,effects});
+  const fleet=cars.map(({restoreAt,...car})=>car);
+  for(const [id,c] of links)if(members.has(id))send(c,{you:id,players,effects,fleet});
   sync()
  }
  // Hold a seat briefly across automatic retries. A new socket must prove it
@@ -296,7 +387,7 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
   if(links.get(id)===c){
    links.delete(id);
    const player=members.get(id);
-   members.delete(id);
+   release(player);members.delete(id);
    if(grace&&c.ticket){
     reserved.set(id,{player,ticket:c.ticket,attempt:c.attempt,until:performance.now()+holdMs})
    }else notice('玩家 '+(id+1)+' 已离开');
@@ -344,6 +435,8 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
    if(c.id&&links.get(c.id)!==c)return;
    if(m?.bye){drop(c,false);return}
    if(c.id&&Number.isInteger(m?.target)){damage(c.id,m.target);return}
+   if(c.id&&Number.isInteger(m?.board)){if(claim(members.get(c.id),m.board))broadcast();return}
+   if(c.id&&m?.unboard){release(members.get(c.id));broadcast();return}
    if(c.id&&m?.item){launch(c.id,m.item,m.tilt);return}
    if(c.id&&Number.isInteger(m?.pedestrian)){checkContact(c.id,m.pedestrian,m.step);return}
    if(!valid(m))return;
@@ -368,9 +461,15 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
   if(Number.isInteger(m?.carHit)){notice(m.carHit?'命中车辆 · −'+(m.points===50?50:25):'车辆已摧毁');return}
   if(m?.carPush&&lastWorld){receivePush(m.carPush);return}
   if(Number.isInteger(m?.hit)){notice(m.hit?'命中  ·  −'+(m.points===50?50:25):'对方正在恢复');return}
+  if(!Array.isArray(m?.fleet)||m.fleet.length!==spawns.length||
+     !m.fleet.every((car,id)=>car?.id===id&&[car.x,car.y,car.z,car.yaw].every(Number.isFinite)&&
+      Number.isInteger(car.hp)&&car.hp>=0&&car.hp<=carCapacity&&
+      (car.driver==null||Number.isInteger(car.driver)&&car.driver>=0&&car.driver<6)))return;
   if(!Array.isArray(m?.players)||m.players.length>6||!m.players.every(p=>valid(p)&&
     Number.isInteger(p.id)&&p.id>=0&&p.id<6&&Number.isInteger(p.hp)&&p.hp>=0&&p.hp<=100&&
-    (p.carHp==null||Number.isInteger(p.carHp)&&p.carHp>=0&&p.carHp<=carCapacity)))return;
+    Number.isInteger(p.carHp)&&p.carHp>=0&&p.carHp<=carCapacity&&
+    (p.vehicle==null?!(p.mode==='car'&&p.play):Number.isInteger(p.vehicle)&&
+     m.fleet[p.vehicle]?.driver===p.id&&p.mode==='car'&&p.play)))return;
   const next=new Map(m.players.map(p=>[p.id,p]));
   if(!next.has(0)||!next.has(m.you)||!m.you||next.size!==m.players.length)return;
   if(lastWorld&&me!==m.you)return;
@@ -383,6 +482,7 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
   }
   lastWorld=performance.now();
   members.clear();for(const [id,p] of next)members.set(id,p);
+  cars.splice(0,cars.length,...m.fleet);
   arena.receive(m.effects);
   sync()
  }
@@ -485,6 +585,8 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
   if(session)return;
   code=create?makeCode():parse($('roomCode').value);
   if(!/^[A-HJ-NP-Z2-9]{10}$/.test(code)){info.textContent='请输入 10 位房间码或完整邀请链接。';return}
+  if(state.vehicle!=null)unboard();
+  resetCars();
   host=create;info.textContent='';lastWorld=0;
   const prior=!host&&resume?.code===code&&resume.until>performance.now()?resume:null;
   resume=null;
@@ -501,6 +603,7 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,exitCar})
  let hudKey;
  function frame(dt){
   const k=1-Math.exp(-dt*19),now=performance.now();
+  if(!session)restoreCars(now);
   for(const r of others.values()){
    r.fall=r.hp?0:Math.min(1,(now-r.downAt)/fallMs);
    // Only predict the visual pose. Ease back to the confirmed position

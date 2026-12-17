@@ -1277,6 +1277,15 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    g.bufferData(B,carPose,g.STREAM_DRAW);
    g.drawArraysInstanced(g.TRIANGLES,0,carModel.count,1);
   }
+  const parked=(state.cars||[]).filter(car=>car.hp&&car.driver==null&&
+   hypot(car.x-x,car.y-y,car.z-z)<150&&visible(car.x,car.y,car.z+1,3));
+  function drawParked(picker){
+   for(const car of parked){
+    if(picker)g.uniform1i(picker.u.visitorId,car.id+17);
+    drawCar(car);
+   }
+   if(picker)g.uniform1i(picker.u.visitorId,0)
+  }
   function drawFriends(picker){
    for(const r of friends){
     const riding=r.mode==='bike';
@@ -1331,6 +1340,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
     }
    }
    let ci=0,meshes=0,triangles=0;
+   if(!shadow)drawParked();
    if(mode==='car'&&!shadow){
     // Keep this independent of the parked fleet's spatial grid, LOD and
     // instance counts. The mirror pass gets the same wheel and light state.
@@ -1411,6 +1421,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
      g.bindVertexArray(t.gpu.vao);g.bindBuffer(B,instances);g.bufferData(B,t.batch.subarray(0,t.i),g.STREAM_DRAW);
      g.drawArraysInstanced(g.TRIANGLES,0,t.gpu.count,t.i/6)
     }
+    drawParked(picker);
     if(friends.length)drawFriends(picker);
     g.bindVertexArray(null)
    };

@@ -526,12 +526,57 @@ class CarLanes{
     const a=yaw+i*2*Math.PI/n,X=x+r*sin(a),Y=y+r*cos(a);
     for(const angle of [yaw,yaw+Math.PI/4,yaw-Math.PI/4,yaw+Math.PI/2]){
      const z=this.ground(X,Y,angle);
-     if(z>=0)return {x:X,y:Y,z,yaw:angle}
+     if(z<0)continue;
+     const pose={x:X,y:Y,z,yaw:angle};
+     if(!(state.cars||[]).some(car=>car.hp&&car.driver==null&&vehicleOverlap(pose,car)))return pose
     }
    }
   }
   return this.nearest([x,y],yaw)
  }
+}
+// Parking bays are clear of the static ground collision mesh. The two
+// modes share this map, but only these vehicles can enter a battle.
+const combatSpawns=[
+ [-400,-420,0],[-517,-310,0],[-119,413,Math.PI/2],[317,-175,.354],
+ [288,309,0],[-771,263,0],[790,-78,0]
+].map(([x,y,yaw])=>({x,y,yaw,z:Math.max(0,collision.floor(x,y))}));
+function canBoardCar(person,car){
+ const distance=hypot(person.x-car.x,person.y-car.y);
+ if(distance>3.25||Math.abs(person.z-car.z)>.9)return false;
+ for(let d=.25;d<distance;d+=.25){
+  const t=d/distance;
+  if(collision.floor(person.x+(car.x-person.x)*t,person.y+(car.y-person.y)*t)<0)return false
+ }
+ return true
+}
+function nearestParkedCar(){
+ let match,distance=Infinity;
+ for(const car of state.cars){
+  if(car.driver!=null||!car.hp||!canBoardCar(player,car))continue;
+  const gap=hypot(player.x-car.x,player.y-car.y);
+  if(gap<distance){match=car;distance=gap}
+ }
+ return match
+}
+function carExitSpot(pose){
+ const {x,y,yaw}=pose,s=sin(yaw),c=cos(yaw);
+ for(const [u,v] of [[0,1.58],[0,-1.58],[-2.85,0],[2.85,0]]){
+  const X=x+s*u+c*v,Y=y+c*u-s*v,z=collision.floor(X,Y);
+  if(z>=0)return {x:X,y:Y,z,yaw}
+ }
+ const [X,Y,z]=collision.land(x,y);
+ return {x:X,y:Y,z,yaw}
+}
+function vehicleOverlap(a,b){
+ const dx=b.x-a.x,dy=b.y-a.y;
+ if(hypot(dx,dy)>5.25)return false;
+ for(const dir of [a.yaw,b.yaw]){
+  const turn=a.yaw+b.yaw-2*dir,s=Math.abs(sin(turn)),c=Math.abs(cos(turn));
+  if(Math.abs(dx*sin(dir)+dy*cos(dir))>=CAR_HALF_LENGTH*(1+c)+CAR_HALF_WIDTH*s||
+     Math.abs(dx*cos(dir)-dy*sin(dir))>=CAR_HALF_WIDTH*(1+c)+CAR_HALF_LENGTH*s)return false
+ }
+ return true
 }
 let lanes;
 function placeCar(p){
@@ -548,6 +593,12 @@ function moveCar(x,y,dir,ds){
  const z=lanes.ground(x,y,dir);
  if(z<0){speed=drive.speed=0;drive.braking=true;return 'terrain'}
  const next={x,y,z,yaw:dir},guests=state.room?.others;
+ for(const parked of state.cars||[]){
+  if(parked.driver!=null||!parked.hp||Math.abs(z-parked.z)>CAR_HEIGHT)continue;
+  if(vehicleOverlap(next,parked)&&!vehicleOverlap(player,parked)){
+   speed=drive.speed=0;drive.braking=true;return 'terrain'
+  }
+ }
  if(guests?.size){
   const from={...player,play:state.pulse};
   for(const guest of guests.values()){
@@ -714,9 +765,14 @@ let carPush;
 function movementFloor(x,y){
  if(x<=xmin-24||x>=xmax+24||y<=ymin-24||y>=ymax+24)return -1;
  const ground=collision.floor(x,y),others=state.room?.others;
- if(ground<0||state.mode!=='walk'||!others?.size)return ground;
+ if(ground<0||state.mode!=='walk')return ground;
  const next={x,y,z:player.z};
- for(const other of others.values()){
+ for(const parked of state.cars||[]){
+  if(parked.driver!=null||!parked.hp)continue;
+  const clearance=carClearance(parked,next);
+  if(clearance<0&&clearance<carClearance(parked,player))return -1
+ }
+ for(const other of others?.values()||[]){
   if(other.mode!=='car'||!!other.play!==!!state.pulse)continue;
   const clearance=carClearance(other,next);
   if(clearance<0&&clearance<carClearance(other,player))return -1
@@ -739,9 +795,11 @@ function updateCarPush(dt){
 }
 function change(mode,at=pos()){
  if(state.hp===0||state.pulse&&mode!=='walk')return;
- if(mode==='car'&&state.carHp===0){hint('汽车恢复中，稍后可重新选车');return}
  stop();
  if(mode==='car'&&!placeCar(at)){hint('附近没有能放下汽车的空地');return}
+ setTravelMode(mode)
+}
+function setTravelMode(mode){
  carPush=null;state.mode=mode;state.lens=0;state.detailLens=false;
  if(mode==='car')pitch=-.254;
  else if(mode==='fly'){player.z=Math.max(108,player.z);pitch=-.68}
@@ -1018,6 +1076,14 @@ class CampusMap{
     boxes.push({x:X,y:Y,w:W,o})
    }
   }
+  for(const car of state.cars||[]){
+   if(car.driver!=null||!car.hp)continue;
+   const X=px(car.x),Y=py(car.y);
+   if(X<7||X>w-7||Y<7||Y>h-7)continue;
+   c.fillStyle='#286758';c.strokeStyle='white';c.lineWidth=1.4;
+   c.beginPath();c.roundRect(X-7,Y-6,14,12,3);c.fill();c.stroke();
+   c.fillStyle='white';c.fillRect(X-4,Y-1,8,4);c.fillRect(X-2.8,Y-3,5.6,2.2);
+  }
   const badges=friends?.size?friendMarkers(px,py,w,h,full):[];
   if(full)this.badges=badges;
   drawFriends(c,badges);
@@ -1287,14 +1353,20 @@ hub.addEventListener('click',e=>{
 hub.onclose=()=>{$('settings').hidden=true;pacePanel(false)};
 const arena=window.createArena(state,collision);
 const pulse=window.createPulseGame({
- canvas:v,player,state,turn,stop,exitCar:()=>change('walk'),
+ canvas:v,player,state,turn,stop,
+ exitCar:()=>state.room.unboard(),
+ boardCar(){
+  const car=nearestParkedCar();
+  if(car)state.room.board(car.id)
+ },
+ nearbyCar:()=>state.room&&nearestParkedCar(),
  enter(){
   const hidden=$('hud').hidden;nav.stop();$('menuBtn').hidden=false;
-  if(state.mode==='bike'||state.mode==='fly')change('walk');else stop();
+  if(state.mode!=='walk')change('walk');else stop();
   drag=null;$('settings').hidden=true;$('hud').hidden=false;
   state.pulse=true;state.lens=0;state.detailLens=false;motionLabel();
-  if(state.mode==='car')hint('驾驶进入对战 · E 下车');
   return ()=>{
+   state.room?.unboard(true);
    stop();state.pulse=false;$('hud').hidden=$('menuBtn').hidden=hidden;
    motionLabel();if(nav.target)nav.calc()
   }
@@ -1384,6 +1456,13 @@ if(qs.get('play')==='pulse'){
  pulse.open()
 }
 const room=window.createRoom({state,stop,locate:locateFriend,ground:(x,y)=>collision.floor(x,y),
+ spawns:combatSpawns,canBoard:canBoardCar,exitSpot:carExitSpot,
+ enterCar(pose){
+  lanes??=new CarLanes;
+  stop();
+  Object.assign(player,{x:pose.x,y:pose.y,z:pose.z,yaw:pose.yaw});
+  setTravelMode('car')
+ },
  contact(from,to,person){
   if(!carApproaches(from,to,person,.44))return false;
   lanes??=new CarLanes;

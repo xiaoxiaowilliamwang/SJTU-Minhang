@@ -95,7 +95,7 @@
     send(m){
      if(stopped||links.get(id)!==link)return;
      if(host&&m.players){
-      world={players:m.players,effects:m.effects};guests[id]=m.you
+      world={players:m.players,effects:m.effects,fleet:m.fleet};guests[id]=m.you
      }else if(!host&&m.mode&&queue.at(-1)?.[1]?.mode&&!queue.at(-1)[1].ticket){
       // Never coalesce away the handshake during a host socket restart.
       queue[queue.length-1]=[id,m]

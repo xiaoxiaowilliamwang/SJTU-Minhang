@@ -35,13 +35,13 @@ def visit(browser, link):
 def car_contact(driver, walker):
     driver.evaluate("""() => {
         campus.change('walk');
-        Object.assign(campus.state.player,{x:-400,y:-420,z:0,yaw:0});
+        Object.assign(campus.state.player,{x:-390,y:-420,z:0,yaw:0});
     }""")
     driver.keyboard.press('4')
     assert driver.evaluate("campus.state.mode==='car'")
     walker.evaluate("""() => {
         campus.change('walk');
-        Object.assign(campus.state.player,{x:-400,y:-415,z:0,yaw:Math.PI});
+        Object.assign(campus.state.player,{x:-390,y:-415,z:0,yaw:Math.PI});
     }""")
     driver.wait_for_function("[...campus.state.room.others.values()][0]?.goal.y===-415")
     walker.wait_for_function("[...campus.state.room.others.values()][0]?.mode==='car'")
@@ -81,15 +81,45 @@ def car_contact(driver, walker):
 
 
 def combat_car(driver, walker):
+    # Returning to battle on a touring car always drops the touring vehicle.
     driver.keyboard.press('v')
-    driver.evaluate("""() => Object.assign(campus.state.player,{x:-400,y:-420,z:0,yaw:0})""")
+    driver.evaluate("""() => Object.assign(campus.state.player,{x:-390,y:-420,z:0,yaw:0})""")
     driver.keyboard.press('4')
+    assert driver.evaluate("campus.state.mode==='car'")
     driver.keyboard.press('v')
+    assert driver.evaluate("campus.state.pulse && campus.state.mode==='walk'")
+    driver.keyboard.press('e')
+    assert driver.evaluate("campus.state.vehicle===null")
+
+    def near_car(page, side):
+        page.evaluate("""side => {
+            const car=campus.state.cars[0];
+            Object.assign(campus.state.player,{x:car.x+side*1.65,y:car.y,z:car.z,yaw:0})
+        }""",side)
+
+    # The two clients try to board together. A single driver takes the seat.
+    near_car(driver,1)
+    near_car(walker,-1)
+    expect(driver.locator('#battleBoard')).to_be_visible()
+    expect(walker.locator('#battleBoard')).to_be_visible()
+    driver.keyboard.press('e')
+    walker.keyboard.press('e')
+    driver.wait_for_function('campus.state.cars[0].driver!==null')
+    walker.wait_for_function('campus.state.cars[0].driver!==null')
+    assert sum(p.evaluate("campus.state.mode==='car'") for p in (driver,walker))==1
+    occupant=driver if driver.evaluate("campus.state.mode==='car'") else walker
+    occupant.keyboard.press('e')
+    for page in (driver,walker):
+        page.wait_for_function("campus.state.cars[0].driver===null && campus.state.mode==='walk'")
+
+    near_car(driver,1)
+    walker.evaluate("""() => {
+        const car=campus.state.cars[0];
+        Object.assign(campus.state.player,{x:car.x,y:car.y+5,z:car.z,yaw:Math.PI})
+    }""")
+    driver.keyboard.press('e')
     expect(driver.locator('#carDurability')).to_have_text('100')
     expect(driver.locator('#belt .slots')).to_be_hidden()
-    assert driver.evaluate("campus.state.pulse && campus.state.mode==='car'")
-    walker.keyboard.press('1')
-    walker.evaluate("""() => Object.assign(campus.state.player,{x:-400,y:-415,z:0,yaw:Math.PI})""")
     driver.wait_for_function("[...campus.state.room.others.values()][0]?.goal.y===-415")
     walker.wait_for_function("[...campus.state.room.others.values()][0]?.mode==='car'")
     driver.keyboard.down('w')
@@ -100,6 +130,8 @@ def combat_car(driver, walker):
     driver.wait_for_function('[...campus.state.room.others.values()][0]?.hp===50')
     assert driver.evaluate('campus.state.hp===25 && campus.state.carHp===100')
 
+    walker.keyboard.press('1')
+    walker.wait_for_timeout(310)
     walker.evaluate("""() => {
         const {player,camera,room}=campus.state;
         const car=[...room.others.values()][0];
@@ -118,21 +150,23 @@ def combat_car(driver, walker):
         }""")
     for hp in (75,50,25,0):
         walker.mouse.click(540,330)
-        driver.wait_for_function('hp=>campus.state.carHp===hp',arg=hp,timeout=6000)
+        driver.wait_for_function('hp=>campus.state.cars[0].hp===hp',arg=hp,timeout=6000)
         walker.wait_for_timeout(200)
     for p in (driver,walker):
         p.wait_for_function("window.sawCarBurst",timeout=6000)
     driver.wait_for_function("campus.state.mode==='walk' && campus.state.pulse && campus.state.hp===25")
     walker.wait_for_function("[...campus.state.room.others.values()][0]?.mode==='walk'")
     expect(driver.locator('#blaster')).to_be_visible()
-    print('Combat impact, separate durability, shared explosion and exit OK',flush=True)
+    for page in (driver,walker):
+        page.wait_for_function("campus.state.cars[0].hp===100 && campus.state.cars[0].y===-420",timeout=12000)
+    print('Mode switch, exclusive boarding, vehicle damage, explosion and respawn OK',flush=True)
 
 
 def test(a, other):
     # A clear patch of open ground for a repeatable two-client test.
     a.evaluate("""() => {
         campus.change('walk');
-        Object.assign(campus.state.player,{x:-400,y:-420,z:0,yaw:0});
+        Object.assign(campus.state.player,{x:-390,y:-420,z:0,yaw:0});
         campus.turn(0,campus.state.camera.pitch+.08);
     }""")
     a.locator('#menuBtn').click()
@@ -182,7 +216,7 @@ def test(a, other):
     print('Host and guest cars cause a fall in touring. Recovery and parked-car collision OK',flush=True)
     for i,p in enumerate((a,b)):
         p.evaluate("""i => Object.assign(campus.state.player,
-            {x:-400,y:-420+i*5,z:0,yaw:i*Math.PI})""",i)
+            {x:-390,y:-420+i*5,z:0,yaw:i*Math.PI})""",i)
     a.wait_for_function("campus.state.room.others.get(1)?.goal.y===-415")
     b.wait_for_function("campus.state.room.others.get(0)?.goal.y===-420")
     a.keyboard.press('v')
@@ -268,11 +302,11 @@ def test(a, other):
     for i,p in enumerate([a,b]):
         p.evaluate("""i => {
             const {player,camera}=campus.state;
-            Object.assign(player,{x:-400,y:-420+8*i,z:0,yaw:i*Math.PI});
+            Object.assign(player,{x:-390,y:-420+8*i,z:0,yaw:i*Math.PI});
             campus.turn(0,camera.pitch);
         }""",i)
-    a.wait_for_function("campus.state.room.others.get(1)?.x < -399.9 && renderer.stats.healthBars===1")
-    b.wait_for_function("campus.state.room.others.get(0)?.x < -399.9 && renderer.stats.healthBars===1")
+    a.wait_for_function("campus.state.room.others.get(1)?.x < -389.9 && renderer.stats.healthBars===1")
+    b.wait_for_function("campus.state.room.others.get(0)?.x < -389.9 && renderer.stats.healthBars===1")
     a.keyboard.press('3')
     a.mouse.click(540,330)
     for p in (a,b):
