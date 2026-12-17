@@ -177,6 +177,8 @@ if __name__=='__main__':
     site9.attach(d)
     import site10
     site10.attach(d)
+    import engineering10
+    engineering10.science_pois(d)
     import parking12,lee8,wucourt12,cyclecourts12
     d['site10Solids'].extend(lee8.entrance_obstacles())
     # Walking and routing use the actual silhouettes of accepted car poses.

@@ -328,7 +328,7 @@ const pos=()=>[player.x,player.y];
 const keyPlaces=['思源门','思源门花坛','思源湖小广场','思源湖','图书信息楼','包玉刚图书馆','东上院','东中院','东下院','凯旋门','东大门','菁菁堂','陈瑞球楼','第一餐饮大楼','上院','下院','霍英东体育中心','致远湖','李政道图书馆'];
 class BuildingManager{
  constructor(){
-  this.places=[...d.buildings,...d.extra10.filter(r=>!d.areas.some(a=>a.id===r.id)),...d.areas.filter(o=>o.name),...d.pois.filter(o=>o.name&&(o.kind==='gate'||o.kind==='underpass'||['west','welcome11','sjtu214','n2835240260','n2835240281'].includes(o.id)))].map(f=>{
+  this.places=[...d.buildings,...d.extra10.filter(r=>!d.areas.some(a=>a.id===r.id)),...d.areas.filter(o=>o.name),...d.pois.filter(o=>o.name&&(o.kind==='gate'||o.kind==='underpass'||o.kind==='landmark'||['west','welcome11','sjtu214','n2835240260','n2835240281'].includes(o.id)))].map(f=>{
    let name=f.id==='w130800047'?'捭阖塘 · 九曲桥':f.id==='w279301643'?'主图书馆':f.id==='n2835240281'?'百岁雄风':f.name||'建筑 '+f.id,rank=keyPlaces.indexOf(name);
    let aliases=[f.name,...(f.aliases||[]),f.id==='w279495023'?'人工智能学院 闵行办公室':'',f.name.includes('机械与动力学院')?'机械与动力工程学院 机动学院':'',f.id==='w283276215'?'电子信息与电气工程学院 电院':'',f.name.replace('餐饮大楼','食堂').replace('第',''),f.id==='r16439960'?'光彪楼 致远学院':'',f.tags?.['name:en'],f.tags?.alt_name,f.id,f.kind==='dorm'?'宿舍 公寓':'',f.kind==='dining'?'食堂':'',f.id==='w279301643'?'主图书馆 主馆 图书信息楼':'',f.id==='n3268435577'?'南大门':''].join(' ');
    return {f,name,rank:rank<0?f.name?100:200:rank,terms:(name+aliases).toLowerCase(),p:f.position?.slice(0,2)||mean(f.points),target:f.walkDoor||f.entry||mean(f.points)}
@@ -983,6 +983,7 @@ function select(o,center=false){
  map.paint(true)
 }
 const words10={
+ scienceLink:['理科楼连廊','理科楼中庭','理科56','理科楼56号楼','架空连廊'],
  lion:['石狮','石狮子','狮子'],eagle:['神鹰','神鹰雕塑','铜鹰'],
  w279301641:['三餐','第三食堂','第三餐厅','第三餐饮大楼'],
  detail_eastSq:['东转','东转小广场','东转广场'],detail_eastStage:['东转小舞台','二餐小舞台'],
@@ -1133,7 +1134,7 @@ function filterShots(){
 }
 searchShots.oninput=filterShots;
 searchShots.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();firstShot?.click()}};
-$('tour').onclose=()=>{searchShots.value='';filterShots()};
+$('tour').onclose=()=>{if(!$('tour').open){searchShots.value='';filterShots()}};
 filterShots();
 $('overview').onclick=overview;
 $('helpBtn').onclick=()=>{stop();$('help').showModal()};

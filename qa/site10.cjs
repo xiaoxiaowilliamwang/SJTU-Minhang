@@ -22,3 +22,17 @@ for(const {f,name,target} of places){
 }
 fs.writeFileSync('qa/site10.json',JSON.stringify(report,null,2));
 if(Object.values(report.views).some(r=>r.offset>.05||r.ground<0||!r.found))process.exitCode=1;
+// Local coordinates in engineering10.lab. Walk through the middle and
+// both side aisles, while retaining the piers and freestanding objects.
+function courtyard(x,y,blocked){
+ const c=Math.cos(.358),s=Math.sin(.358);
+ if((collision.floor(-904.225+c*x-s*y,220.642+s*x+c*y)<0)!==blocked)
+  throw Error('Unexpected science courtyard collision at '+[x,y]);
+}
+for(const x of [-7.55,0,7.55])for(let y=-14;y<=14;y+=.25)courtyard(x,y,false);
+for(const x of [-5.16,5.16])for(const y of [-10.14,10.14])courtyard(x,y,true);
+for(const [x,y] of [[30,-41],[36,-40],[50.82,-31.9]])courtyard(x,y,true);
+for(const k of ['w283142157','scienceLink','entropyBench','nitrogenTank']){
+ const o=places.find(o=>o.f.id===d.views10[k].place);
+ if(!o||collision.floor(...o.target)<0)throw Error('Inaccessible landmark '+k);
+}

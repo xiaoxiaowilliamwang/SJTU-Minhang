@@ -466,21 +466,204 @@ def labarch(g):
   g.box('road:'+c,x,-48,.015,w,98,.046+(8-w)*.0019)
  for r,z,c in [(8.6,.071,'#b4aaa0'),(7.399,.076,'#dad0bd'),(6.99,.079,'#bd957a'),(5.852,.083,'#e6d3be'),(5.639,.085,'#ae9583'),(4.517,.091,'#d2b6a0')]:
   g.post('road:'+c,0,-93,z-.029,.03,r,54)
- for s in [-1,1]:
-  g.box(W,4.03*s,-10.224,.047,.73,.912,5.35)
-  g.box(C,4.03*s,-10.224,.047,.871,.966,.426)
+
+# The software school entrance faces out of the elbow, normal to the
+# short chamfer between the two long wings. Use the same axis for navigation.
+def software_hall(b=None):
+ return sub(Frame(b,ORIG[62],A),14.3,-11.5,.63)
+def software_front(b,h):
+ f=software_hall(b)
+ # Wrap the glazing around the junction. The roof lantern is set back
+ # inside the stone brow, above the rotunda, not over the west auditorium.
+ r=13.95
+ for i,g,w in arc(f,0,0,r,-pi/2-.69,-pi/2+.69,16):
+  g.box('#263945',0,.094,.08,w+.03,.22,15.21)
+  for j in range(4):
+   glazing(g,0,-.04,.47+3.57*j,w+.013,3.56,1,2,N,D,.032)
+  g.box(M,-w/2,-.088,.37,.067,.137,14.2)
+  g.box('#e1e0d9',0,.08,14.59,w+.04,.54,4.4)
+  for j in range(1,6):g.panel('#b1b2ae',0,-.197,14.59+j*.724,w,.018)
+  g.box(W,0,-.21,18.89,w+.05,.17,.2)
+ ring(f,0,0,10,14.12,-pi/2-.69,-pi/2+.69,h-.21,.206,B,20)
+ for j in range(3):
+  ring(f,0,0,13.64,16.06-j*.39,-pi/2-.71,-pi/2+.71,.02+j*.13,.132,'road:#c7c2b7',28)
+ f.post('#bdbbb4',0,0,h-.04,1.43,10.52,48)
+ f.post('#484d55',0,0,h+1.39,.09,10.34,48)
+ for j in range(20):
+  t=j*tau/20
+  f.post(F,10.21*cos(t),10.21*sin(t),h+1.32,1.96,.105,8)
+ for z in [1.36,2.89,3.18]:ring(f,0,0,10.11,10.44,0,tau,h+z,.14,W,48)
+ skylight(f,0,0,h+1.47,12.4,8.28,9)
+ # Paired doors, suspended glass canopy and the blue lettering on the fascia.
+ g=sub(f,0,-r)
+ glazing(g,0,-.21,.418,6.48,3.58,6,2,Q,D,.098)
+ for x in (-2.16,0,2.16):
+  for s in (-1,1):g.box(C,x+s*.128,-.322,1.29,.041,.064,.71)
+ for x in (-3.26,3.26):
+  g.box(B,x,-.24,.41,.18,.32,3.66)
+  g.box('#303d47',x,-2.86,4.016,.185,6.14,.19)
+  for j in range(2):
+   y=-2.86-2.88*j
+   cable(g,D,(x,-.10,7.31+j*.63),(x,y,4.19),.042)
+ for j in range(6):
+  g.box('glass:#466279',(j-2.5)*1.08,-2.87,4.054,1.058,5.871,.082)
+ for j in range(5):g.box(D,0,-5.87+j*1.48,4.01,6.62,.083,.116)
+ for i,ch in enumerate('软件学院'):
+  # Carry each glyph on the local tangent so it cannot sink into the curve.
+  a=(i-1.5)*.131
+  sub(f,14.26*sin(a),-14.26*cos(a),a).label('#245a83',ch,0,-.05,16,1.35)
+ # The tiled landing widens into a paved forecourt along the east wing.
+ f.box('road:#b3b0a6',0,-22.03,.012,12.1,15.74,.048)
+ a=Frame(b,ORIG[62],A)
+ slab(a,'road:#c1bdb6',[(1,-36),(47,-36),(64,11),(38,11),(28,-11),(20,-20),(1,-24)],.007,.03)
+ for j in range(5):
+  x=40+1.28*j;y=-24+3.61*j
+  a.box('#737a72',x,y,.033,.97,.97,.06)
+  a.post('leaf:#677e45',x,y,.08,.54,.42,9)
+ for x in (-4.91,4.91):
+  f.box('road:#848585',x,-22.1,.06,.23,15.42,.009)
+  for y in (-18.04,-21.16):
+   f.post(D,x,y,.061,.65,.078,10)
+   f.post(C,x,y,.61,.052,.08,10)
+
+def cable(f,mat,p,q,r):
+ # Straight circular sections for handrails, braces and small branches.
+ from environment import Kit
+ g=Kit()
+ g.rod(mat,f.p(*p),f.p(*q),r,n=7,cap=True)
+ g.flush(f.b.id,lambda key,m,v,faces:f.b.put(m,v,faces))
+
+def science_link(f):
+ # Both street fronts have recessed side bays. Four tall windows span
+ # the central opening, with a single light on each return.
+ f.box('#cfc9bb',0,0,5.32,20.58,19.94,5.89)
+ f.box('#aca596',0,0,11.21,20.54,20.01,.09)
+ for side in (0,pi):
+  g=sub(f,0,0,side)
+  for s in (-1,1):
+   x=5.16*s
+   for z,h,r,m in [(0,.26,.96,C),(.26,.25,.87,W),(.51,4.28,.76,F),(4.79,.28,.87,W),(5.07,.43,.99,F)]:
+    g.post(m,x,-10.14,z,h,r,12)
+   for j in range(12):
+    a=tau*j/12
+    g.post(W,x+.741*cos(a),-10.14+.741*sin(a),.51,4.28,.05,6)
+  for x,w,y,count in [(0,12.12,-10.86,4),(-8.15,4.21,-9.98,1),(8.15,4.21,-9.98,1)]:
+   g.box(W,x,y+.51,5.31,w,1.11,6.21)
+   for z,h,d,m in [(5.18,.24,.38,C),(5.42,.33,.56,F),(5.76,.14,.28,C),(10.84,.14,.24,F),(11.25,.21,.41,F),(11.5,.22,.57,W)]:
+    g.box(m,x,y,z,w+.14,d,h)
+   for i in range(count):
+    u=x+(i-(count-1)*.5)*2.49
+    g.box(C,u,y-.067,6.16,1.59,.19,4.05)
+    glazing(g,u,y-.173,6.28,1.36,3.83,2,4,N,D,.067)
+    g.box(F,u,y-.154,6.06,1.69,.32,.148)
+   for s in (-1,1):
+    u=x+s*(w/2-.27)
+    g.box(F,u,y-.14,5.77,.41,.34,5.59)
+    g.box(W,u,y-.185,10.67,.67,.44,.32)
+ # Pale forecourt flush with the roadway. Leave the central north-south
+ # route continuous under the bridge, including the two outer aisles.
+ f.box('road:#c7b6a2',0,-3.8,.011,19.94,28.22,.056)
+ for x in (-7.75,-4.02,4.02,7.75):
+  f.box('road:#978f85',x,-3.8,.067,.172,28.21,.009)
+ for j in range(-2,3):
+  f.box('#b6b0a4',0,j*3.82,5.06,20.51,.42,.27)
+  for s in (-1,1):
+   f.box('light:#fff0cd',2.72*s,j*3.82,5.03,1.13,.21,.035)
+ for side in (-1,1):
+  # Recessed entrance into each wing, seen from inside the covered walk.
+  g=sub(f,side*10,0,side*pi/2+pi)
+  g.box(W,0,.25,0,19.96,.6,5.42)
+  glazing(g,0,-.116,.134,7.55,4.39,8,3,G,D)
+  for x in (-1.95,0,1.95):
+   for i in (-1,1):g.box(M,x+.1*i,-.226,1.04,.04,.061,.52)
+  g.label('#705342','理科楼'+('5' if side==1 else '6')+'号楼',0,-.16,4.63,.39)
+# Local courtyard coordinates. The seat curves away from the walkway.
+SEATS=[(30,-41,.43),(36,-40,-.33)]
+TANK=(50.82,-31.9)
+APPLE=(33,-36.6)
+def seat_parts(g):
+ # Paired sculptural slats, varying in height along the back.
+ for i in range(21):
+  t=(i-10)*.032
+  yield i,sub(g,7.8*sin(t),7.8*(1-cos(t)),t),.24+.29*(.5+.5*cos(i*.45))**2
+def entropy(g):
+ wood='#ac653b';steel='#454441'
+ for i,a,rise in seat_parts(g):
+  a.box(wood,0,0,.391,.226,.662,.09)
+  a.box('#d2925a',0,-.31,.371,.226,.075,.087)
+  a.box(wood,0,.29,.454,.226,.109,rise)
+  a.box('#db9e65',0,.29,.447+rise,.226,.117,.028)
+  for y in (-.219,.203):a.box(steel,0,y,.296,.263,.071,.097)
+  if i%5==0:
+   a.box(steel,0,0,.036,.113,.58,.331)
+   a.box('#858583',0,0,.018,.18,.62,.042)
+ g.box('#594532',0,-.363,.252,.89,.051,.192)
+ g.label('#ffe7b8','熵减景观椅',0,-.396,.298,.101)
+def apple(f):
+ g=sub(f,*APPLE)
+ g.post('grass:#877054',0,0,.011,.053,.81,24)
+ cable(g,'#78553c',(0,0,0),(.08,.02,1.63),.09)
+ for j in range(7):
+  t=j*2.4
+  u,v=cos(t),sin(t)
+  p=(.08,.02,1.13+j*.073);q=(u*.76,v*.76,1.54+j*.101)
+  cable(g,'#705336',p,q,.043)
+  for i in (-1,1):
+   x=q[0]+u*.47-v*i*.27;y=q[1]+v*.47+u*i*.27;z=q[2]+.474
+   cable(g,'#77563d',q,(x,y,z),.023)
+   # Short flowering spurs with leaves and clusters of pale blossom.
+   for k in range(6):
+    a=k*2.4+j
+    X=x+.31*cos(a);Y=y+.31*sin(a);Z=z+.21*sin(k*1.5+j)
+    cable(g,'#866140',(x,y,z),(X,Y,Z),.009)
+    for n in range(8):
+     t=n*2.4+k
+     dx=.138*cos(t);dy=.138*sin(t);dz=.082*sin(n*3.8+j)
+     quad(g,'leaf:#89a24f' if n%2 else 'leaf:#567c3d',(X,Y,Z),
+          (X+dx*.59-dy*.27,Y+dy*.59+dx*.27,Z+dz*.4),(X+dx,Y+dy,Z+dz),
+          (X+dx*.59+dy*.27,Y+dy*.59-dx*.27,Z+dz*.63))
+    if k%2:
+     for petal in range(5):
+      t=tau*petal/5
+      g.post('#fff3ef',X+.035*cos(t),Y+.035*sin(t),Z+.038,.035,.033,5)
+ g.box('#543b2f',.06,-.12,1,.64,.05,.24)
+ g.label('#f2dfb9','物理苹果树',.06,-.149,1.08,.082)
+def dewar(f):
+ # Landscape prop on the narrow service strip beside building 4.
+ g=sub(f,*TANK, -pi/2)
+ white='#e4e6e4'
+ g.box('#a6a49d',0,0,.012,5.76,3.18,.193)
+ for x in (-.73,.73):
+  for y in (-.73,.73):
+   g.post(B,x,y,.203,.94,.121,10)
+   g.post(D,x,y,.202,.075,.21,10)
+ # Elliptic end caps, barrel, rolled joints and mounting feet.
+ profile=[(.57,0),(.61,.49),(.75,.88),(.93,1.078),(1.16,1.16),
+          (5.61,1.16),(5.87,1.078),(6.07,.83),(6.21,.47),(6.26,0)]
+ for (z,r),(Z,R0) in zip(profile,profile[1:]):
+  for j in range(36):
+   a,b=j*tau/36,(j+1)*tau/36
+   v=[(r*cos(a),r*sin(a),z),(r*cos(b),r*sin(b),z),(R0*cos(b),R0*sin(b),Z),(R0*cos(a),R0*sin(a),Z)]
+   quad(g,white,*(v[1:] if not r else v[:3] if not R0 else v))
+ for z in (1.13,2.58,4.13,5.59):g.post('#c4c8c8',0,0,z,.041,1.174,36)
+ for i,ch in enumerate('液氮'):g.label('#275e85',ch,0,-1.169,4.61-i*.71,.576)
+ g.label('#275e85','LN2',0,-1.17,3.24,.244)
+ for j in range(8):
+  x=1.48+j*.138
+  g.box(M,x,0,.22,.073,.81,2.46)
+  g.box(C,x,0,2.67,.102,.86,.095)
+ for x in (-2.73,-1.44,1.35,2.73):g.post(D,x,-1.47,.21,1.11,.044,8)
+ for j in range(4):g.box(B,0,-1.47,.48+j*.272,5.56,.04,.04)
+
 def science(b,d,k):
  f=lab(b)
  if k==259:
   labarch(f)
-  for s in (-1,1):f.box(W,7.31*s,.014,-.059,5.82,20.79,5.701)
-  f.box(W,0,.011,5.626,20.49,21.02,5.492)
-  for s in (0,pi):
-   g=sub(f,0,.011,s)
-   for x in [-8.2,-6.63,-5.05,-2.32,-.77,.77,2.32,5.05,6.63,8.2]:
-    glazing(g,x,-10.515,6.27,.994,3.79,1,4,G,M)
-   for z in [5.411,5.823,9.96,10.833]:g.box(F,0,-10.491,z,20.504,.431,.167)
+  science_link(f)
+  for pose in SEATS:entropy(sub(f,*pose))
+  apple(f)
   return
+ if k==260:dewar(f)
  if k in (257,258):
   x1,x2=(10.336,79.95) if k==257 else (-74.301,-10.235)
   x=(x1+x2)/2;w=x2-x1
@@ -713,13 +896,45 @@ def attach(data):
   if k==66:d['walkDoor']=at(66).p(13.06,-24.328)[:2]
   if k==268:d['walkDoor']=Frame(None,ORIG[268],A-.015).p(-30.019,0)[:2]
   if k==269:d['walkDoor']=Frame(None,ORIG[269],A-.0168).p(7.184,19.776)[:2]
-  if k==259:d['courtFootprints']=[mk(lab(),(s*7.31,.014),5.82,20.79) for s in (-1,1)]
+  if k==62:
+   g=software_hall()
+   d['entry']=[round(v,3) for v in g.p(0,-14.12)[:2]]
+   d['walkDoor']=g.p(0,-16.68)[:2]
+   # Drop cars on Nanyang South Road opposite the relocated door.
+   road=next((r for r in data.get('roads',[]) if r['id']=='w572408257'),None)
+   if road:
+    line=LineString(road['points'])
+    d['roadPoint']=[round(v,3) for v in line.interpolate(line.project(Point(d['walkDoor']))).coords[0]]
+   d['aliases']=list(dict.fromkeys(d.get('aliases',[])+['软院','软件大楼','软件学院大门']))
+   d['courtFootprints']=[d['points'],[g.p(13.95*cos(i*tau/48),13.95*sin(i*tau/48))[:2] for i in range(48)]]
+   for i,face,w in seq(None,d):
+    if i in (17,19,20):d['courtFootprints'].append(mk(face,(0,-.43),w,.89))
+  if k==259:
+   f=lab()
+   d['courtFootprints']=[mk(f,(x*5.16,y*10.14),1.76,1.76) for x in (-1,1) for y in (-1,1)]
+   d['courtFootprints']+=[mk(f,(s*10,0),.62,20) for s in (-1,1)]
+   d['aliases']=['理科楼连廊','理科楼56号楼','理科5号楼和6号楼','理科楼中庭']
+   d['walkDoor']=f.p(0,-12)[:2]
   if k==69:d['courtFootprints']=[d['points'],mk(ship(),(-7.39,-4.587),28.89,33.39)]
+def science_pois(data):
+ f=lab()
+ for key,name,aliases,location,approach in [
+   ('entropyBench','熵减景观椅',['熵减椅','理科楼景观椅','物理苹果树'],(33,-41),(33,-46)),
+   ('nitrogenTank','理科楼液氮罐',['大液氮罐','液氮罐子','液氮储罐'],TANK,(46,-32))]:
+  data['pois'].append(dict(id=key,name=name,aliases=aliases,kind='landmark',positionEstimated=True,
+                           points=[f.p(*location)[:2]],walkDoor=f.p(*approach)[:2]))
 def parisframe227():return Frame(None,ORIG[227],A)
 def obstacles():
  import mulan12
  import meisland12
  out=paris_curbs()+mulan12.obstacles()+meisland12.obstacles()
+ for j in range(5):out.append(mk(at(62),(40+1.28*j,-24+3.61*j),.97,.97))
+ out.extend([mk(lab(),TANK,3.16,5.74),mk(lab(),APPLE,.26,.26)])
+ for pose in SEATS:
+  for i,a,_ in seat_parts(sub(lab(),*pose)):
+   if i%3==1:out.append(mk(a,(0,0),.756,.68))
+ for x in (-4.91,4.91):
+  for y in (-18.04,-21.16):out.append(mk(software_hall(),(x,y),.16,.16))
  for s in (-1,1):
   for x,y,w,d in [(2.965,-80.38,1.49,1.42),(7.83,-80.81,1.33,1.09),(12.46,-81.23,1.33,1.09)]:
    out.append(mk(lab(),(s*x,y),w,d))
@@ -739,11 +954,18 @@ def camera(i,label,f,eye,aim,lens,key=''):
 def at(i):return Frame(None,ORIG[i],A)
 VIEWS=[
  camera(259,'理科群楼 · 五孔拱门',lab(),(.61,-106.21,1.71),(0,-71,5.3),25),
- camera(258,'理科群楼 · 中庭连廊',lab(),(-2.37,-57.85,1.69),(1,0,15.27),21),
+ camera(258,'理科群楼 · 中庭连廊',lab(),(.21,-41.1,1.69),(0,-10,8.38),23),
  camera(76,'电院四号楼 · 半圆内院',ee(),(0,12.93,1.72),(1,68,9),22),
  camera(79,'电院 · 环形长廊',Frame(None,(0,0),0),(720.61,287.55,1.72),(682.33,265.137,9.187),20),
  camera(69,'木兰船建 · 西门雕塑',sub(ship(),-21.82,-4.587,-pi/2),(-3.05,-85.78,1.7),(0,0,15.683),21),
  camera(270,'机动学院 · 弧形主楼',mechplane(),(1.391,-25.76,1.73),(0,45,16.741),22),
+]
+
+MORE_VIEWS=[
+ camera(62,'软件学院 · 圆厅正门',software_hall(),(0,-34.6,1.69),(0,-13.97,7.38),19),
+ ('scienceLink',K[259],'理科楼 · 5、6 号楼架空连廊',lab().p(1,-30,1.7),lab().p(0,-10,5.15),23),
+ ('entropyBench','entropyBench','熵减景观椅与物理苹果树',lab().p(33,-49.1,1.7),lab().p(33,-40.9,1.22),20),
+ ('nitrogenTank','nitrogenTank','理科楼 · 液氮罐',lab().p(40.8,-35.8,1.7),lab().p(*TANK,3.1),24),
 ]
 
 # Long, individually recessed medical blocks around the service courts.
@@ -1291,7 +1513,7 @@ def southeast(b,d,k):
   h,n,skin,roof,skip={
     59:(16.381,4,'wall:#cfc6ba','#535058',(0,1,2,3,4,5)),
     60:(17.358,4,'wall:#cec4b7','#bcb8a9',tuple(range(22,30))),
-    62:(18.937,5,'wall:#bdb7ae','#45444d',tuple(range(8,17))),
+    62:(18.937,5,'wall:#bdb7ae','#45444d',tuple(range(8,21))),
     238:(15.536,4,'wall:#c7bcae','#474750',(3,))}[k]
   f=facade(b,d,h,n,(skin,4.852 if k in (59,60) else 3.826,.772,.199,GL,D,None,C),roof=roof,entry=False,skip=skip)
   for i,g,w in seq(b,d):
@@ -1299,7 +1521,7 @@ def southeast(b,d,k):
     g.box(F,0,-.476,h-.866,w+.471,1.362,.603)
     m=max(1,round(w/5.631))
     for j in range(1,m):g.box(W,(j/m-.5)*w,-.167,h*.265,.329,.646,h*.7)
-   if (k==59 and i in [8,11]) or (k==60 and i==9) or (k==62 and i==17) or (k==238 and i==4):
+   if (k==59 and i in [8,11]) or (k==60 and i==9) or (k==238 and i==4):
     g.box(D,0,-.268,.052,11.821,.574,4.075)
     foyer(sub(g,0,-.601),10.887,3.828,3.652,3,W,False)
   if k==59:
@@ -1338,18 +1560,18 @@ def southeast(b,d,k):
    skylight(f,10.47,11.271,h,11.207,10.039,6)
    for x in [-21.70,-2.736,15.282]:gantry(f,x,-6.178,h,11.823,2.229,7)
   if k==62:
-   # Rounded, open light well in the software building.
+   software_front(b,h)
    for i,g,w in seq(b,d):
-    if i in skip:
-     for j in range(n):
-      glazing(g,0,-.123,j*h/n+.59,w-.171,2.781,max(2,round(w/1.503)),2,Q,D)
-      g.box(W,0,-.196,j*h/n+.038,w+.232,.631,.557)
-   a=sub(f,-64.58,-13.479)
-   ring(a,0,0,8.53,11.131,0,tau,h-.026,.519,W,30)
-   a.post('#2f3f4e',0,0,h,.092,8.762,30)
-   for j in range(16):
-    a.post(C,10.069*cos(j*tau/16),10.069*sin(j*tau/16),h+.47,1.432,.162,8)
-   ring(a,0,0,9.426,10.611,0,tau,h+1.882,.236,C,32)
+    if i in (17,19,20):
+     # Dark ribbon glazing and silver floor edges continue to the corner.
+     for j in range(5):
+      z=.49+j*3.669
+      glazing(g,0,-.86,z,w,2.91,round(w/1.59),2,N,M)
+      g.box(W,0,-.51,z+2.89,w,1.21,.52)
+      g.box(B,0,-1.12,z+2.89,w,.054,.128)
+    if 8<=i<=16:
+     g.box('#bab8ae',0,-.07,.03,w,.195,h-.06)
+     g.box(C,0,-.156,h-.34,w,.315,.42)
    a=sub(f,33.11,23.733,1.199)
    skylight(a,0,1.021,h,26.321,5.727,11)
   if k==238:
@@ -1994,6 +2216,10 @@ def adjust(poses):
   mk(Frame(None,ORIG[268],A-.015),(-69.723,7.805),23.244,10.932),
   mk(Frame(None,ORIG[268],A-.015),(-37.98,-51.26),10.84,7.886),
   mk(lab(),(0,-47),9.271,111.713),
+  mk(lab(),(0,-12),20.72,32),
+  mk(lab(),(0,-24),17.12,6),
+  mk(lab(),(33,-40),12,10),
+  mk(software_hall(),(0,-23),15,22),
   mk(lab(),(0,-83.48),28.514,12.907),
   mk(lab(),(0,-94.289),19.527,15.381),
   mk(ee(),(0,29.99),26.174,52.132),
@@ -2057,7 +2283,7 @@ NOTES=_keyed({
  59:'校图照片可见深色玻璃楼梯塔和浅石材窗框，东西两翼按底图转折，塔楼位置为估算。',
  60:'校图航拍可见浅色南翼和弧形北翼，北面窗带按翼楼弧度估排。',
  61:'按微电子学院西北角独立圆形轮廓重建深色圆顶与环窗，窗数为估算。',
- 62:'航拍中两翼斜交，西端有圆形采光井，按底图保留向河道伸出的折翼。',
+ 62:'按校图航拍将入口、曲面幕墙和圆形采光顶对齐东南转角，西端为独立多边形厅。',
  63:'校图标为先进制造楼，院区照片可见 B 字标和玻璃转角，斜向两翼保留独立屋面。',
  64:'校图标明汽车楼为 D 楼，按航拍重建两排错位长翼和东端连体，入口尺度为估算。',
  65:'按校图和机动学院合照保留 C 字红砖端墙，院名石与棕榈位置按照片估计。',
@@ -2101,8 +2327,8 @@ NOTES=_keyed({
  238:'校图可见软件楼北侧独立窄翼，按原轮廓保留东斜端和深色平屋面。',
  257:'按校图实拍区分理科五号楼低层浅色基座、红色竖肋和两处高起的端部。',
  258:'按航拍重建理科六号楼的灰顶与双端竖肋，南面与五号楼隔着中轴通道相望。',
- 259:'校图实拍可辨一大四小五个拱洞，拱门、圆铺地与北端穿楼廊道分开建模。',
- 260:'按理科院落航拍保留东侧灰坡屋面和双端凸起，白边拱窗数量为估计。',
+ 259:'南侧五孔拱门与北侧双楼之间的架空连廊分开建模。连廊保留四根独立柱及两侧通路。',
+ 260:'四号楼靠草坪一侧补建液氮罐和围栏，外形、尺寸与位置为估计。按理科院落航拍保留东侧灰坡屋面和双端凸起，白边拱窗数量为估计。',
  261:'校图可见三号楼沿西侧布置，门厅朝院内，细部参照同组浅色基座与红砖墙。',
  262:'按航拍识别南排西侧一号楼，保留中央入口和两端屋面起伏，窗数未实测。',
  263:'按航拍保留南排东侧二号楼及中央拱门间隙，屋顶与白色窗套参照同组立面。',
@@ -2118,10 +2344,11 @@ NOTES=_keyed({
 EVIDENCE=_keyed({
  57:[536,1005],59:[154],63:[149],65:[149],66:[1623],67:[159,10000618],
  69:[10000634,148],76:[10000573],78:[139],79:[150],87:[160,10000621],
- 164:[171],227:[151],257:[10000556,155],258:[10000566,155],259:[155],
+ 164:[171],227:[151],257:[10000556,155],258:[10000566,155],259:[155,517],
  269:[161],270:[149],
 })
 LINKS=_keyed({
+ 259:'https://mp.weixin.qq.com/s/ugi2Wlk7VruLNif2F470kw',
  85:'https://ourhome.sjtu.edu.cn/mmbiz_jpg/rUWnSHnVckoWmCx3nOxFCqy9lFGYicYykZKIX16Z9zfXjaBIokuWcYHm3320GWcw6wFuUUzdQ9jNh6q2afCw0fw/640?wx_fmt=jpeg',
  88:'https://www.agri.sjtu.edu.cn/storage/agri/web/cn/page/2025/02/d278c0bd683c640f330087e0b1211db1.jpg',
  227:'https://jjc.sjtu.edu.cn/__local/1/E1/FA/437FDD4560DD7260FE9121CEAFC_0D893A11_35209.png',

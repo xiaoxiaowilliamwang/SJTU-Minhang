@@ -30,6 +30,13 @@ with sync_playwright() as pw:
         p.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r())))')
         assert p.locator('#hub').evaluate('d=>d.open && d.scrollWidth<=d.clientWidth')
         expect(p.locator('#quality :checked')).to_have_value(value)
+        if value != 'auto':
+            limit = p.evaluate("""()=>{
+                const gl=document.querySelector('#scene').getContext('webgl2');
+                const ext=gl.getExtension('EXT_texture_filter_anisotropic');
+                return ext ? gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1
+            }""")
+            assert p.evaluate('renderer.stats.anisotropy') == min(limit, {'low':1,'mid':4,'high':8}[value])
         return p.evaluate('renderer.stats.width')
 
     load(url, 'auto')
@@ -62,6 +69,12 @@ with sync_playwright() as pw:
     p.locator('#quality :checked').press('ArrowRight')
     expect(p.locator('#quality :checked')).to_have_value('low')
     p.add_init_script("""Object.defineProperty(window,'localStorage',{get(){throw new Error('disabled')}})""")
+    p.add_init_script("""{
+        const proto=WebGL2RenderingContext.prototype, original=proto.getExtension;
+        proto.getExtension=function(name){
+            return name==='EXT_texture_filter_anisotropic'?null:original.call(this,name)
+        };
+    }""")
     load(preset('invalid'), 'auto')
     choose('mid')
     assert not errors,errors

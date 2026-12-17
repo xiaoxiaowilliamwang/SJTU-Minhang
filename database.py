@@ -49,6 +49,8 @@ for b in D['buildings']:
   if k=='w279309242':b['walkable']='central portal and side passages'
  if k in site10.IDS:
   b['model'].update(module=site10.IDS[k],precision='Exterior approximation',photoReference=bool(k in site10.EVIDENCE or k in site10.LINKS),meshMaxZ=b['meshHeight10'],modelLevels=site10.LEVELS[k],detailNote=site10.NOTES[k])
+  # The software school door follows the curved rotunda outside the GIS ring.
+  if k=='w283142157':b['model']['entranceGeometry']=True
   if 'courtFootprints' in b:b['walkable']='exterior and openings defined by courtFootprints'
  objects.append(b)
 out={'origin':D['origin'],'projection':D['projection'],'source':D['source'],'buildings':objects}

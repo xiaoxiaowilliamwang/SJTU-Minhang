@@ -282,7 +282,8 @@ void panelGrain(vec3 pt, vec3 n, float dist2, sampler2D grain, inout vec3 al){
  vec3 drip=texture(grain,p*vec2(.144,.017)).rgb-.5;
  float leak=noise(p*vec2(2.7,.37))-.5;
  float s=fract((p.y-.42)/1.35);
- float joint=1.-smoothstep(.0008,.0045,min(s,1.-s));
+ float aa=max(.002,fwidth(p.y)*.37);
+ float joint=(1.-smoothstep(.00265-aa,.00265+aa,min(s,1.-s)))*min(1.,.003/aa);
  float base=1.-smoothstep(.1,1.04+leak*.3,p.y);
  float pits=smoothstep(.29,.47,rough.r);
  float variation=.12*rough.r+.08*rough.g+.065*rough.b+.14*fine.r+.056*fine.g-.22*pits;
@@ -356,7 +357,7 @@ void main(){
  // Uncoursed granite in the lake marker and its three low companions.
  if(kind==0 && dst<32. && (distance(al,vec3(.67843,.56863,.50196))<.008||distance(al,vec3(.65882,.57647,.50588))<.008)){
   float veins=noise(uv*3.4)-.5;
-  float fleck=noise(uv*36.)-.5;
+  float fleck=(noise(uv*36.)-.5)*(1.-smoothstep(.25,1.,length(fwidth(uv))*36.));
   al*=1.+.281*veins+.212*fleck+.39*micro+.24*grit;
   N=normalize(N+vec3(.19*micro,.13*grit,.23*fleck));
  }
@@ -409,9 +410,13 @@ void main(){
  al*=1.-.097*(1.-smoothstep(.11,.92+.36*grain,pt.z));
  if(abs(N.z)<.3 && closeup>0. && quality>0.){
  vec2 scaled=uv*vec2(3.75,10.);
+ // Take derivatives before staggering alternate courses. Fade unresolved
+ // mortar to its mean coverage instead of switching individual bricks on/off.
+ vec2 fw=max(.5*fwidth(scaled),vec2(.03));
  scaled.x+=.5*mod(floor(scaled.y),2.);
  vec2 seam=abs(fract(scaled)-.5);
- float mortar=smoothstep(.435,.495,max(seam.x,seam.y));
+ vec2 lines=smoothstep(vec2(.465)-fw,vec2(.465)+fw,seam)*min(vec2(1.),.055/fw);
+ float mortar=mix(max(lines.x,lines.y),.135,smoothstep(.16,.48,max(fw.x,fw.y)));
  al=mix(al,vec3(.76,.73,.68),.29*mortar*(1.-smoothstep(5.,24.,dst)));
  }
  }else if(kind==7){
@@ -420,7 +425,8 @@ void main(){
  if(closeup>.08 && quality>0.){
   vec2 leaves=vec2(pt.x+.74*pt.y,pt.z-.61*pt.y+.32*pt.x);
   float cluster=noise(leaves*3.1);
-  float leaf=noise(leaves*vec2(13.,20.));
+  vec2 freq=leaves*vec2(13.,20.);
+  float leaf=mix(noise(freq),.5,smoothstep(.3,1.,length(fwidth(freq))));
   float detail=.39*cluster+.61*leaf;
   al*=.86+.14*smoothstep(.23,.42,detail);
   al*=1.+closeup*(detail-.515)*1.15;
@@ -586,12 +592,17 @@ void main(){
 }`;
 const canopyF=base+`
 uniform sampler2D trees;
+uniform float rows;
 in vec2 uv;
 flat in vec3 shade,air;
 flat in float fog;
 out vec4 color;
 void main(){
- vec4 a=texture(trees,uv);
+ // Keep the full filtering footprint inside its own species and angle.
+ vec2 size=vec2(textureSize(trees,0)),grid=vec2(4.,rows);
+ vec2 dx=dFdx(uv),dy=dFdy(uv),cell=floor(uv*grid);
+ vec2 edge=4./size;
+ vec4 a=textureGrad(trees,clamp(uv,cell/grid+edge,(cell+1.)/grid-edge),dx,dy);
  if(a.a<.33)discard;
  color=vec4(grade(mix(a.rgb*shade/a.a,air,fog)),1.);
 }`;
@@ -682,7 +693,7 @@ const sunTable={
  '20:00':[-.68,.37,.58,0,1]
 };
 window.createRenderer=async function(canvas,data,progress=()=>{}){
- const g=canvas.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});
+ const g=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'});
  if(!g)throw Error('无法建立 WebGL 2 上下文，请启用浏览器硬件加速。');
  function program(v,f){
   const p=g.createProgram();
@@ -770,7 +781,16 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
  }
  const field=upload(ground()),bike=upload(bicycle());
  function draw(a){g.bindVertexArray(a.vao);g.drawArrays(g.TRIANGLES,0,a.count)}
- function target(size,shadow){
+ // Linear interpolation both within and between mip levels. Only material
+ // textures use anisotropy. Height lookups, picks and shadows are data.
+ const af=g.getExtension('EXT_texture_filter_anisotropic');
+ const maxAF=af?Math.min(8,g.getParameter(af.MAX_TEXTURE_MAX_ANISOTROPY_EXT)):1;
+ function mipFilter(){
+  g.texParameteri(T,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);
+  g.texParameteri(T,g.TEXTURE_MAG_FILTER,g.LINEAR);
+  g.generateMipmap(T)
+ }
+ function target(size,shadow,levels=1){
   let tex=g.createTexture(),fbo=g.createFramebuffer();
   g.bindTexture(T,tex);g.bindFramebuffer(F,fbo);
   for(let t of [g.TEXTURE_MIN_FILTER,g.TEXTURE_MAG_FILTER])g.texParameteri(T,t,g.LINEAR);
@@ -782,7 +802,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    let z=g.createRenderbuffer();g.bindRenderbuffer(g.RENDERBUFFER,z);
    g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT24,size,size);
    g.framebufferRenderbuffer(F,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,z);
-   g.texStorage2D(T,1,g.RGBA8,size,size);g.framebufferTexture2D(F,g.COLOR_ATTACHMENT0,T,tex,0)
+   g.texStorage2D(T,levels,g.RGBA8,size,size);g.framebufferTexture2D(F,g.COLOR_ATTACHMENT0,T,tex,0)
   }
   if(g.checkFramebufferStatus(F)!==g.FRAMEBUFFER_COMPLETE)throw Error('帧缓冲不可用');
   g.bindFramebuffer(F,null);return {fbo,tex,size}
@@ -854,7 +874,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    }
   }
   let tex=g.createTexture();g.activeTexture(g.TEXTURE2);g.bindTexture(T,tex);
-  g.texImage2D(T,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,atlas);g.generateMipmap(T);
+  g.texImage2D(T,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,atlas);mipFilter();
   for(let t of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(T,t,g.CLAMP_TO_EDGE);
   return tex
  }
@@ -907,14 +927,27 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    let p=(x+y*256)*4;
    buf[p+1]=smooth(x,y,4);buf[p+2]=smooth(x,y,16)
   }
-  g.texImage2D(T,0,g.RGBA,256,256,0,g.RGBA,g.UNSIGNED_BYTE,buf);g.generateMipmap(T);
+  g.texImage2D(T,0,g.RGBA,256,256,0,g.RGBA,g.UNSIGNED_BYTE,buf);mipFilter();
   return tex
  }
  const grainTex=noiseMap();
+ let anisotropy=1;
+ function surfaceFilter(q){
+  const level=Math.min(maxAF,[1,4,8][q]);
+  if(level===anisotropy)return;
+  for(const [unit,texture] of [[g.TEXTURE2,contact],[g.TEXTURE4,grainTex]]){
+   g.activeTexture(unit);g.bindTexture(T,texture);
+   g.texParameterf(T,af.TEXTURE_MAX_ANISOTROPY_EXT,level)
+  }
+  anisotropy=level
+ }
  const vegetation=assets.filter(a=>a.lod&&/tree|shrub/.test(a.id));
- const rows=Math.max(1,vegetation.length),side=Math.min(software||mobile?124:176,Math.floor(g.getParameter(g.MAX_TEXTURE_SIZE)/Math.max(4,rows)));
+ // Keep atlas tile boundaries aligned through the last (1/8) mip.
+ const rows=4*Math.max(1,Math.ceil(vegetation.length/4)),levels=4;
+ const side=8*Math.floor(Math.min(software||mobile?120:176,g.getParameter(g.MAX_TEXTURE_SIZE)/rows)/8);
  g.activeTexture(g.TEXTURE3);
- const foliage=target(Math.max(side*4,side*rows),false);
+ const foliage=target(side*rows,false,levels);
+ g.texParameteri(T,g.TEXTURE_MAX_LEVEL,levels-1);
  const cardVAO=g.createVertexArray(),cardData=new Float32Array(vegetation.reduce((n,a)=>n+a.poses.length*6,0));
  g.bindVertexArray(cardVAO);g.bindBuffer(B,instances);
  for(let [i,n,o] of [[3,4,0],[4,2,16]]){
@@ -940,6 +973,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
   }
   g.bindVertexArray(null);g.bindFramebuffer(F,null);
   g.activeTexture(g.TEXTURE3);g.bindTexture(T,foliage.tex);
+  mipFilter()
  }
  // Pose acceleration: each 80 m cell conservatively encloses all its assets.
  for(let a of assets){
@@ -955,7 +989,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
 
  g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);
  let key='',lightMatrix,center=[0,0],lastPath='',route,scale=1,timing=[],requested=0;
- const stats={failed,marks:0};
+ const stats={failed,marks:0,samples:g.getParameter(g.SAMPLES)};
  let impacts,bar,footprint,arenaFX;
  const visitors=new Map(),outfits=new Map();
  function fallenMesh(r,color){
@@ -1092,6 +1126,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    }
   }else{scale=1;timing=[]}
   const budget=scale<.83;
+  surfaceFilter(budget?0:q);stats.anisotropy=anisotropy;
   state.viewScale=scale;
   const dpr=Number.isFinite(state.renderScale)&&state.renderScale>0?state.renderScale:Math.min(devicePixelRatio,[1,1.35,2][q])*[software?.64:.77,1,1][q]*scale;
   const w=Math.max(1,Math.round(canvas.clientWidth*dpr)),h=Math.max(1,Math.round(canvas.clientHeight*dpr));
