@@ -51,9 +51,18 @@ with sync_playwright() as pw:
   music.press('Enter')
   assert music.get_attribute('aria-pressed')=='false'
   p.keyboard.press('Escape')
-  for mode,key in [('bike','2'),('fly','3'),('car','4'),('walk','1')]:
+  for mode,key in [('bike','2'),('fly','3'),('walk','1')]:
    p.keyboard.press(key)
    p.wait_for_function('m=>campus.state.mode===m',arg=mode,timeout=7000)
+  p.keyboard.press('4')
+  assert p.evaluate("campus.state.mode==='walk' && campus.state.vehicle===null")
+  p.evaluate("""() => {
+    const car=campus.state.cars.find(car=>!car.play);
+    Object.assign(campus.state.player,{x:car.x+1.65,y:car.y,z:car.z});
+  }""")
+  p.keyboard.press('e')
+  p.wait_for_function("campus.state.mode==='car' && !campus.state.cars[campus.state.vehicle].play")
+  parked = p.evaluate("campus.state.cars[campus.state.vehicle]")
   p.set_viewport_size({'width':390,'height':844})
   p.locator('#menuBtn').click()
   music.click()
@@ -67,6 +76,11 @@ with sync_playwright() as pw:
   p.locator('#viewQuery').press('Enter')
   p.wait_for_function("!document.getElementById('tour').open && window.campus.state.player.y>200")
   p.wait_for_function("document.getElementById('near').textContent==='第三餐饮大楼' && renderer.stats.requested===0")
+  assert p.evaluate("""car => {
+    const now=campus.state.cars[car.id];
+    return campus.state.mode==="walk" && campus.state.vehicle===null &&
+      now.driver===null && now.x===car.x && now.y===car.y;
+  }""",arg=parked)
   p.screenshot(path='build/pages-phone.jpg',quality=88)
   print('Modes and teleport',status(),flush=True)
   assert 280<status()["y"]<470 and status()["near"]=="第三餐饮大楼"

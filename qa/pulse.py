@@ -121,7 +121,7 @@ def desktop(p):
     expect(el('#mapTitle')).to_have_text('闵行校区')
     expect(el('#warp')).to_be_visible()
     key('m')
-    for number, mode in enumerate(['walk', 'bike', 'fly', 'car'], 1):
+    for number, mode in enumerate(['walk', 'bike', 'fly'], 1):
         key(str(number))
         expect(el('#pulse')).to_be_hidden()
         p.wait_for_function('mode => campus.state.mode === mode', arg=mode)
@@ -152,9 +152,9 @@ def mobile(p):
     p.locator('#menuBtn').tap()
     p.locator('#pulseExit').tap()
     expect(p.locator('#pulse')).to_be_hidden()
-    p.evaluate("Object.assign(campus.state.player,{x:-400,y:-420,z:0,yaw:0})")
-    p.locator('#menuBtn').tap()
-    p.locator('#hub [data-mode="car"]').tap()
+    p.evaluate("Object.assign(campus.state.player,{x:-398.35,y:-420,z:0,yaw:0})")
+    p.locator('#tourVehicle').tap()
+    assert p.evaluate("campus.state.mode==='car' && !campus.state.cars[campus.state.vehicle].play")
     p.locator('#menuBtn').tap()
     p.locator('#pulseBtn').tap()
     p.evaluate("Object.assign(campus.state.player,{x:-398.35,y:-420,z:0})")

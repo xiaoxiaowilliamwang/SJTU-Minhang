@@ -32,18 +32,25 @@ def visit(browser, link):
     return p
 
 
+def board_touring(page):
+    page.evaluate("""() => {
+        campus.change('walk');
+        const car=campus.state.cars.find(car=>!car.play);
+        Object.assign(campus.state.player,{x:car.x+1.65,y:car.y,z:car.z,yaw:0});
+    }""")
+    page.keyboard.press('4')
+    page.wait_for_function("campus.state.mode==='car' && !campus.state.cars[campus.state.vehicle].play")
+
+
 def car_contact(driver, walker):
-    driver.evaluate("""() => {
+    board_touring(driver)
+    start = driver.evaluate('campus.state.player')
+    target = round(start['y']+5,3)
+    walker.evaluate("""({x,y}) => {
         campus.change('walk');
-        Object.assign(campus.state.player,{x:-390,y:-420,z:0,yaw:0});
-    }""")
-    driver.keyboard.press('4')
-    assert driver.evaluate("campus.state.mode==='car'")
-    walker.evaluate("""() => {
-        campus.change('walk');
-        Object.assign(campus.state.player,{x:-390,y:-415,z:0,yaw:Math.PI});
-    }""")
-    driver.wait_for_function("[...campus.state.room.others.values()][0]?.goal.y===-415")
+        Object.assign(campus.state.player,{x,y,z:0,yaw:Math.PI});
+    }""",dict(x=start['x'],y=target))
+    driver.wait_for_function("y=>Math.abs([...campus.state.room.others.values()][0]?.goal.y-y)<.002",arg=target)
     walker.wait_for_function("[...campus.state.room.others.values()][0]?.mode==='car'")
     driver.keyboard.down('w')
     try:
@@ -55,7 +62,7 @@ def car_contact(driver, walker):
     walker.wait_for_function('campus.state.fall===1')
     driver.wait_for_function('[...campus.state.room.others.values()][0]?.fall===1')
     expect(driver.locator('#hint')).to_contain_text('已刹车')
-    assert driver.evaluate("campus.state.player.y < -417 && campus.state.hp===100")
+    assert driver.evaluate("campus.state.hp===100")
     walker.wait_for_function('campus.state.hp===100', timeout=6500)
 
     # From the other side, a pedestrian cannot walk through a parked car.
@@ -78,6 +85,8 @@ def car_contact(driver, walker):
         return gap>=2.60 && gap<2.85
     }""")
     driver.keyboard.press('1')
+    driver.wait_for_function("campus.state.mode==='walk' && campus.state.vehicle===null")
+    walker.wait_for_function("campus.state.cars.find(car=>!car.play).driver===null")
 
 
 def combat_car(driver, walker):
@@ -85,11 +94,10 @@ def combat_car(driver, walker):
     driver.keyboard.press('v')
     driver.evaluate("""() => Object.assign(campus.state.player,{x:-390,y:-420,z:0,yaw:0})""")
     driver.keyboard.press('4')
-    assert driver.evaluate("campus.state.mode==='car'")
+    assert driver.evaluate("campus.state.mode==='walk' && campus.state.vehicle===null")
+    board_touring(driver)
     driver.keyboard.press('v')
-    assert driver.evaluate("campus.state.pulse && campus.state.mode==='walk'")
-    driver.keyboard.press('e')
-    assert driver.evaluate("campus.state.vehicle===null")
+    assert driver.evaluate("campus.state.pulse && campus.state.mode==='walk' && campus.state.vehicle===null")
 
     def near_car(page, side):
         page.evaluate("""side => {
@@ -148,7 +156,7 @@ def combat_car(driver, walker):
                 }
             },25);
         }""")
-    for hp in (75,50,25,0):
+    for hp in range(95,-1,-5):
         walker.mouse.click(540,330)
         driver.wait_for_function('hp=>campus.state.cars[0].hp===hp',arg=hp,timeout=6000)
         walker.wait_for_timeout(200)
@@ -159,7 +167,15 @@ def combat_car(driver, walker):
     expect(driver.locator('#blaster')).to_be_visible()
     for page in (driver,walker):
         page.wait_for_function("campus.state.cars[0].hp===100 && campus.state.cars[0].y===-420",timeout=12000)
-    print('Mode switch, exclusive boarding, vehicle damage, explosion and respawn OK',flush=True)
+    walker.evaluate("""() => {
+        const {player,camera,cars}=campus.state,car=cars[0];
+        const heading=Math.atan2(car.x-player.x,car.y-player.y);
+        const pitch=Math.atan2(car.z+.8-camera.z,Math.hypot(car.x-player.x,car.y-player.y));
+        campus.turn(heading-player.yaw,camera.pitch-pitch);
+    }""")
+    walker.mouse.click(540,330)
+    driver.wait_for_function("campus.state.cars[0].hp===95",timeout=6000)
+    print('Fixed touring vehicles and 5-point shots against occupied and parked cars OK',flush=True)
 
 
 def test(a, other):
@@ -208,7 +224,7 @@ def test(a, other):
         b.keyboard.up('w')
     a.wait_for_timeout(350)
     capture(a, 'walk')
-    for key, mode in [('2','bike'),('4','car'),('3','fly'),('1','walk')]:
+    for key, mode in [('2','bike'),('3','fly'),('1','walk')]:
         b.keyboard.press(key)
         a.wait_for_function('m => campus.state.room.others.get(1)?.mode===m',arg=mode,timeout=8000)
     car_contact(a,b)

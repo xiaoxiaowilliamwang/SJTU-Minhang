@@ -12,7 +12,7 @@
 
 1. [打开网页版，从思源门出发](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/)，也可以[直达三餐](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?third=1)或[主图书馆](https://xiaoxiaowilliamwang.github.io/SJTU-Minhang/?library=1)。需要离线漫游时，下载 [SJTU-Walk.zip](https://github.com/xiaoxiaowilliamwang/SJTU-Minhang/releases/latest/download/SJTU-Walk.zip)，解压后用支持 WebGL 2 的电脑浏览器打开 **SJTU-Walk.html**。可以离线使用，无需安装 Python 或 Blender。
 2. 按 **G**，输入「思源门」「三餐」「东转」或「南体」，按回车直达。按 **M** 打开地图，选择目的地。
-3. 用 **WASD** 移动，拖动鼠标环顾。按 **1 / 2 / 3 / 4** 切换步行、骑行、飞行或驾驶。自行车和汽车可以驶离道路，穿过草地和广场。用 **− / +** 分别调速，汽车上限 30 km/h。按 **P** 跟随已规划的路线，按 **H** 隐藏界面。
+3. 用 **WASD** 移动，拖动鼠标环顾。按 **1 / 2 / 3** 切换步行、骑行或飞行。靠近地图上标记的停放车辆后按 **E** 或 **4** 上车，驾驶中按 **E** 下车。自行车和汽车可以驶离道路，穿过草地和广场。用 **− / +** 分别调速，汽车上限 30 km/h。按 **P** 跟随已规划的路线，按 **H** 隐藏界面。
 
 点击左上角模式按钮，或按 **Tab** 打开菜单。选择「背景音乐」或按 **B**，可以开关背景音乐《湖畔慢行》。首次进入默认静音，浏览器会记住你的选择。
 

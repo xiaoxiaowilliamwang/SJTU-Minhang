@@ -1268,6 +1268,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    visitors.clear();outfits.clear()
   }
   if(state.room)for(const r of state.room.others.values()){
+   if(r.mode==='car'&&r.play!==!!state.pulse)continue;
    if(hypot(r.x-x,r.y-y,r.z-z)<150&&visible(r.x,r.y,r.z+1,3))friends.push(r)
   }
   function drawCar(pose){
@@ -1277,7 +1278,7 @@ window.createRenderer=async function(canvas,data,progress=()=>{}){
    g.bufferData(B,carPose,g.STREAM_DRAW);
    g.drawArraysInstanced(g.TRIANGLES,0,carModel.count,1);
   }
-  const parked=(state.cars||[]).filter(car=>car.hp&&car.driver==null&&
+  const parked=(state.cars||[]).filter(car=>car.play===!!state.pulse&&car.hp&&car.driver==null&&
    hypot(car.x-x,car.y-y,car.z-z)<150&&visible(car.x,car.y,car.z+1,3));
   function drawParked(picker){
    for(const car of parked){

@@ -399,3 +399,7 @@ body.shooting #menuBtn{
   --combat-map-height:102px;
  }
 }
+
+#tourVehicle{position:absolute;left:50%;bottom:65px;transform:translateX(-50%);padding:0 12px}
+body.shooting #tourVehicle{display:none}
+@media(pointer:coarse),(max-width:670px){#tourVehicle{bottom:124px}}

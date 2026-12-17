@@ -21,7 +21,7 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,enterCar,
   return direction+' '+meters+' m'
  }
  const arena=state.arena;
- const recoveryMs=3000,fallMs=900,carRecoveryMs=8000,carCapacity=100;
+ const recoveryMs=3000,fallMs=900,carRecoveryMs=8000,carCapacity=100,carBulletDamage=5;
  const reconnectMs=16500,holdMs=21000;
  const cars=state.cars=[];
  let waitingExit=false;
@@ -38,14 +38,14 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,enterCar,
   else if(waitingExit)return;
   state.carHp=vehicle==null?carCapacity:cars[vehicle]?.hp??carCapacity;
   if(vehicle===previous)return;
-  if(vehicle!=null&&!state.pulse)return;
+  if(vehicle!=null&&p.play!==!!state.pulse)return;
   state.vehicle=vehicle;
   if(vehicle!=null)enterCar(p);
   else if(previous!=null)exitCar(p)
  }
  function claim(p,id){
   const car=cars[id];
-  if(!p?.hp||!p.play||p.mode!=='walk'||!car?.hp||car.driver!=null||!canBoard(p,car))return false;
+  if(!p?.hp||p.mode!=='walk'||!car?.hp||p.play!==car.play||car.driver!=null||!canBoard(p,car))return false;
   car.driver=p.id;p.vehicle=id;p.mode='car';
   Object.assign(p,{x:car.x,y:car.y,z:car.z,yaw:car.yaw});
   return true
@@ -57,7 +57,7 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,enterCar,
   Object.assign(p,exitSpot(car))
  }
  function board(id){
-  if(!state.pulse||state.mode!=='walk'||!state.hp)return;
+  if(state.mode!=='walk'||!state.hp)return;
   if(!session){
    const solo={...pose(),id:-1,hp:state.hp,vehicle:null};
    if(claim(solo,id))syncVehicle(solo);
@@ -178,18 +178,18 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,enterCar,
    Object.hasOwn(modes,p.mode)&&typeof p.play==='boolean'&&(!p.play||p.mode==='walk'||p.mode==='car')
  }
  function add(id,p){
-  if(p.mode==='car'&&p.play)p={...p,mode:'walk'};
+  if(p.mode==='car')p={...p,mode:'walk'};
   members.set(id,{id,...p,hp:100,safe:false,until:0,last:-Infinity,ready:[0,0,0,0],vehicle:null})
  }
  function applyPose(id,update){
   const p=members.get(id);
   if(!p?.hp)return;
   if(p.vehicle!=null){
-   if(!update.play){release(p);p.play=false;return}
+   if(update.play!==p.play){release(p);p.play=update.play;return}
    if(update.mode!=='car')return;
    const car=cars[p.vehicle];
    Object.assign(car,{x:update.x,y:update.y,z:update.z,yaw:update.yaw})
-  }else if(update.play&&update.mode==='car')return;
+  }else if(update.mode==='car')return;
   Object.assign(p,update)
  }
  function send(link,data){
@@ -210,7 +210,7 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,enterCar,
  }
  function checkContact(from,id,step){
   const car=members.get(from),person=members.get(id),now=performance.now();
-  if(car?.mode!=='car'||!car.hp||car.play&&car.vehicle==null||person?.mode!=='walk'||person.play!==car.play||!person.hp||person.safe||
+  if(car?.mode!=='car'||!car.hp||car.vehicle==null||person?.mode!=='walk'||person.play!==car.play||!person.hp||person.safe||
      now<(person.nextPush||0)||!step||![step.x,step.y,step.z,step.yaw].every(Number.isFinite))return;
   const travel=Math.hypot(step.x-car.x,step.y-car.y);
   // The driver reports the blocked substep. Check it against the host's
@@ -252,7 +252,9 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,enterCar,
   }
   if(!b?.play||!b.hp||a===b||b.safe)return;
   if(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)>65)return;
-  a.last=now;impact(a,b,25);
+  a.last=now;
+  if(b.vehicle!=null)hitVehicle(a,cars[b.vehicle],carBulletDamage);
+  else impact(a,b,25);
   broadcast()
  }
  function takeHealth(b,points){
@@ -264,8 +266,8 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,enterCar,
  }
  function hitParked(a,id){
   const car=cars[id];
-  if(!car?.hp||car.driver!=null||Math.hypot(a.x-car.x,a.y-car.y,a.z-car.z)>65)return false;
-  hitVehicle(a,car,25);
+  if(!car?.hp||!car.play||car.driver!=null||Math.hypot(a.x-car.x,a.y-car.y,a.z-car.z)>65)return false;
+  hitVehicle(a,car,carBulletDamage);
   return true
  }
  function hitVehicle(a,car,points){
@@ -458,18 +460,18 @@ window.createRoom=function({state,stop,meet,ground,locate,contact,push,enterCar,
   if(m?.closed){leave('房主已解散房间。');return}
   if(m?.full){leave('房间已满，最多 6 人。');return}
   if(m?.carDown&&lastWorld){notice('被汽车撞倒');return}
-  if(Number.isInteger(m?.carHit)){notice(m.carHit?'命中车辆 · −'+(m.points===50?50:25):'车辆已摧毁');return}
+  if(Number.isInteger(m?.carHit)){notice(m.carHit?'命中车辆 · −'+([carBulletDamage,25,50].includes(m.points)?m.points:carBulletDamage):'车辆已摧毁');return}
   if(m?.carPush&&lastWorld){receivePush(m.carPush);return}
   if(Number.isInteger(m?.hit)){notice(m.hit?'命中  ·  −'+(m.points===50?50:25):'对方正在恢复');return}
   if(!Array.isArray(m?.fleet)||m.fleet.length!==spawns.length||
-     !m.fleet.every((car,id)=>car?.id===id&&[car.x,car.y,car.z,car.yaw].every(Number.isFinite)&&
+     !m.fleet.every((car,id)=>car?.id===id&&car.play===spawns[id].play&&[car.x,car.y,car.z,car.yaw].every(Number.isFinite)&&
       Number.isInteger(car.hp)&&car.hp>=0&&car.hp<=carCapacity&&
       (car.driver==null||Number.isInteger(car.driver)&&car.driver>=0&&car.driver<6)))return;
   if(!Array.isArray(m?.players)||m.players.length>6||!m.players.every(p=>valid(p)&&
     Number.isInteger(p.id)&&p.id>=0&&p.id<6&&Number.isInteger(p.hp)&&p.hp>=0&&p.hp<=100&&
     Number.isInteger(p.carHp)&&p.carHp>=0&&p.carHp<=carCapacity&&
-    (p.vehicle==null?!(p.mode==='car'&&p.play):Number.isInteger(p.vehicle)&&
-     m.fleet[p.vehicle]?.driver===p.id&&p.mode==='car'&&p.play)))return;
+    (p.vehicle==null?p.mode!=='car':Number.isInteger(p.vehicle)&&
+     m.fleet[p.vehicle]?.driver===p.id&&p.mode==='car'&&p.play===m.fleet[p.vehicle].play)))return;
   const next=new Map(m.players.map(p=>[p.id,p]));
   if(!next.has(0)||!next.has(m.you)||!m.you||next.size!==m.players.length)return;
   if(lastWorld&&me!==m.you)return;

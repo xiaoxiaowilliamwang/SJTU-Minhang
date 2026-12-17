@@ -5,15 +5,17 @@ const doc={getElementById(id){
  return els.get(id)
 },addEventListener(){},querySelectorAll(){return []}};
 const box={URLSearchParams,window:{},location:{search:''},document:doc,performance,setTimeout(){},clearTimeout(){},console,innerWidth:1280,innerHeight:800};
-vm.runInNewContext(fs.readFileSync('web/data.js','utf8')+'\n'+app.slice(app.indexOf('const $='),app.indexOf('const control=new PlayerController'))+'\nthis.out={combatSpawns,canBoardCar,player,nav,preview,collision,d,dist,state,places,teleport,change,keys,control:new PlayerController,cam:new CameraController,drive,rates,setRate,turn,net,pos,getRoads:()=>lanes}}catch(e){throw e}',box);
-const {combatSpawns,canBoardCar,player,nav,preview,collision,d,dist,state,places,teleport,change,keys,control,cam,drive,rates,setRate,turn,net,pos,getRoads}=box.out;
+vm.runInNewContext(fs.readFileSync('web/data.js','utf8')+'\n'+app.slice(app.indexOf('const $='),app.indexOf('const control=new PlayerController'))+'\nthis.out={combatSpawns,canBoardCar,player,nav,preview,collision,d,dist,state,places,teleport,change,keys,control:new PlayerController,cam:new CameraController,drive,rates,setRate,turn,net,pos,getRoads:()=>lanes,mount:()=>{lanes??=new CarLanes;const z=lanes.ground(player.x,player.y,player.yaw);if(z<0)throw Error("Invalid driving fixture");stop();player.z=z;setTravelMode("car")}}}catch(e){throw e}',box);
+const {combatSpawns,canBoardCar,player,nav,preview,collision,d,dist,state,places,teleport,change,keys,control,cam,drive,rates,setRate,turn,net,pos,getRoads,mount}=box.out;
 const find=id=>places.find(o=>o.f.id===id);
 const home='welcome11',upper='r17362243',library='w279301643',south='w154260410',east='w279490034',third='w279301641';
 const sample=[upper,library,south,east,third,'w279301638','w279302450','w219751253','sjtu300','w1467754477','w160630448'];
 
 // Reuse the exact controller, network and collision geometry in web/app.js.
 function origin(){
- change('walk');teleport(find(home));const start=pos();change('car');
+ change('walk');teleport(find(home));const start=pos();
+ player.yaw=-1.9211854519438951;
+ mount();
  assert.equal(state.mode,'car');
  assert.ok(dist(pos(),start)<2);
 }
@@ -90,13 +92,13 @@ assert.ok(roads.ground(...pos(),player.yaw)>=0);
 change('bike');assert.equal(drive.speed,0);assert.equal(drive.steer,0);
 assert.equal(rates.bike,1);assert.equal(rates.car,30);
 for(const mode of ['car','bike']){
- origin();player.yaw=0;change(mode);
+ origin();player.yaw=0;if(mode==='car')mount();else change(mode);
  const start=pos();
  assert.ok(roads.paved(...start));
  hold(3,'KeyW');
  assert.ok(dist(start,pos())>10&&!roads.paved(...pos()),mode+' must cross the road edge');
  change('walk');Object.assign(player,{x:-400,y:-420,yaw:0});
- change(mode);
+ if(mode==='car')mount();else change(mode);
  assert.equal(dist(pos(),[-400,-420]),0,mode+' must start in place on grass');
  hold(3,'KeyW');
  assert.ok(player.y>-410,mode+' must move freely on grass');
@@ -109,7 +111,8 @@ for(const mode of ['car','bike']){
   hold(1,'KeyD');assert.ok(player.yaw>1&&dist(before,pos())===0,'turn a stopped bike')
  }
  change('walk');Object.assign(player,{x:-448,y:-371,yaw:.081});
- change(mode);hold(3,'KeyW');
+ if(mode==='car')mount();else change(mode);
+ hold(3,'KeyW');
  assert.ok(player.y<-366&&collision.floor(...pos())>=0,mode+' must stop at the lake')
 }
 assert.equal(roads.ground(-448,-295,0),-1,'lake');
