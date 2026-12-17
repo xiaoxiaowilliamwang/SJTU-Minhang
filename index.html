@@ -7,7 +7,7 @@
 <title>上海交通大学闵行校区 · 3D 漫游模拟器</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23932332'/%3E%3Cpath d='M4 25H28M8 25V12L16 6L24 12V25M13 25V16H19V25' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
 <meta name="description" content="打开浏览器逛上海交大闵行校区，步行、骑车、开车或飞行。独立制作的开源 3D 校园。">
-<link rel="stylesheet" href="style-6730ed8fb028.css">
+<link rel="stylesheet" href="style-88bb99c71abd.css">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute">
@@ -46,7 +46,7 @@
     <div class="row"><h3 id="paceTitle">步行速度</h3><button id="paceReset" type="button">恢复默认</button></div>
     <div class="row paceRow"><output id="paceValue" for="pace">1×</output><span id="paceInfo"></span></div>
     <div class="paceTrack"><button id="slower" type="button" aria-label="降低速度">−</button><input id="pace" type="range" min="0.25" max="3" step="0.05" value="1" aria-labelledby="paceTitle"><button id="faster" type="button" aria-label="提高速度">＋</button></div>
-    <div class="row paceSteps"><button data-rate="0.5">0.5×</button><button data-rate="1">1×</button><button data-rate="1.5">1.5×</button><button data-rate="2">2×</button><button data-rate="3">3×</button><button data-rate="5" data-unit="kmh" aria-label="5 km/h" hidden>5</button><button data-rate="10" data-unit="kmh" aria-label="10 km/h" hidden>10</button><button data-rate="15" data-unit="kmh" aria-label="15 km/h" hidden>15</button><button data-rate="20" data-unit="kmh" aria-label="20 km/h" hidden>20</button><button data-rate="25" data-unit="kmh" aria-label="25 km/h" hidden>25</button><button data-rate="30" data-unit="kmh" aria-label="30 km/h" hidden>30</button></div>
+    <div class="row paceSteps"><button data-rate="0.5">0.5×</button><button data-rate="1">1×</button><button data-rate="1.5">1.5×</button><button data-rate="2">2×</button><button data-rate="3">3×</button><button data-rate="10" data-unit="kmh" aria-label="10 km/h" hidden>10</button><button data-rate="20" data-unit="kmh" aria-label="20 km/h" hidden>20</button><button data-rate="30" data-unit="kmh" aria-label="30 km/h" hidden>30</button><button data-rate="45" data-unit="kmh" aria-label="45 km/h" hidden>45</button><button data-rate="60" data-unit="kmh" aria-label="60 km/h" hidden>60</button><button data-rate="90" data-unit="kmh" aria-label="90 km/h" hidden>90</button></div>
     <small>各模式单独记忆，自动跟随同步调速。</small>
   </section>
 </div>
@@ -136,7 +136,7 @@
 <dt>Tab</dt><dd>打开游戏菜单，也可点左上角的模式按钮。</dd>
 <dt>1–4</dt><dd>游览时按 1–3 切换步行、骑行和飞行，靠近车辆按 4 也可上车。</dd>
 <dt>1–3</dt><dd>对战时选择主武器、手榴弹、烟雾弹。左键或触屏准星使用。投掷道具各自冷却，烟雾弹不扣血。</dd>
-<dt>− / +</dt><dd>调节当前模式速度。点击菜单中的速度表可微调或重置。汽车最高 30 km/h，Shift 可缩短加速时间。</dd>
+<dt>− / +</dt><dd>调节移动速度或汽车自动跟随车速。手动驾驶时按 W 加速，Shift 可加大油门。</dd>
 <dt>P</dt><dd>导航时自动跟随，移动即可接管</dd>
 <dt>G</dt><dd>搜索地标，按回车直达</dd>
 <dt>M</dt><dd>打开或关闭地图。对战时可查看地图和玩家位置。</dd>
@@ -200,5 +200,5 @@ window.addEventListener('error',function(event){
 <script src="peerjs-3eb8ec4cee63.js"></script>
 <script src="room-net-a2ac536a7366.js"></script>
 <script src="room-93545152eded.js"></script>
-<script src="app-d0f83b4b1274.js"></script>
+<script src="app-d408c48150f8.js"></script>
 </body></html>
