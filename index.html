@@ -7,7 +7,7 @@
 <title>上海交通大学闵行校区 · 3D 漫游模拟器</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23932332'/%3E%3Cpath d='M4 25H28M8 25V12L16 6L24 12V25M13 25V16H19V25' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
 <meta name="description" content="打开浏览器逛上海交大闵行校区，步行、骑车、开车或飞行。独立制作的开源 3D 校园。">
-<link rel="stylesheet" href="style-2bbd08b6729e.css">
+<link rel="stylesheet" href="style-6730ed8fb028.css">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute">
@@ -40,7 +40,7 @@
   <button data-mode="walk" title="步行 1"><svg><use href="#i-walk"/></svg>步行</button>
   <button data-mode="bike" title="骑行 2"><svg><use href="#i-bike"/></svg>骑行</button>
   <button data-mode="fly" title="飞行 3"><svg><use href="#i-fly"/></svg>飞行</button>
-  <button data-mode="car" title="汽车 4"><svg><use href="#i-car"/></svg>汽车</button>
+  <button data-mode="car" title="靠近车辆上车（4）"><svg><use href="#i-car"/></svg>汽车</button>
   <button id="speedBtn" type="button" aria-label="调节移动速度" title="调节速度（− / +）" aria-controls="pacePanel" aria-expanded="false"><svg><use href="#i-speed"/></svg><span id="paceLabel">1×</span><span class="caret"></span></button>
   <section id="pacePanel" aria-label="移动速度" hidden>
     <div class="row"><h3 id="paceTitle">步行速度</h3><button id="paceReset" type="button">恢复默认</button></div>
@@ -82,6 +82,7 @@
 <div id="routeBox" class="panel" hidden><svg id="pointer"><use href="#i-arrow"/></svg><div><strong id="destination"></strong><small id="eta"></small></div><button id="follow" hidden aria-pressed="false" title="沿路线自动行进，按 P 切换">自动跟随</button><button id="cancel" title="结束导航">×</button></div>
 <button id="mini" class="panel" aria-label="打开地图" aria-keyshortcuts="M" aria-controls="map" aria-haspopup="dialog" aria-expanded="false"><canvas id="miniCanvas"></canvas><span class="north">N</span><kbd class="miniShortcut" aria-hidden="true">M</kbd><span class="detail"><svg><use href="#i-map"/></svg><b id="near">闵行校区</b><kbd>M</kbd></span></button>
 <div id="mobileSpeed" class="panel" hidden></div>
+<button id="tourVehicle" class="panel" type="button" aria-keyshortcuts="E" hidden><span id="tourVehicleLabel">上车</span><kbd>E</kbd></button>
 <div id="hint" class="panel"></div>
 <div id="tools" class="panel"><span id="status"></span></div>
 <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
@@ -121,25 +122,25 @@
 <canvas id="atlas"></canvas>
 <div class="zoom"><button id="plus">＋</button><button id="minus">−</button><button id="fit">全图</button><button id="airview">俯瞰</button></div>
 <span class="north">N</span>
-<span class="vehicleLegend">▣ 对战可用车辆</span>
+<span class="vehicleLegend">▣ 可用车辆</span>
 <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
 </main>
 </dialog>
 <dialog id="help">
 <div class="row"><h2>漫游操作</h2><button class="close">×</button></div>
-<p>拖动转向，或点击场景锁定鼠标，按 Esc 释放。手机左摇杆移动，右摇杆看四周。自行车和汽车可以离开道路，穿过草地和广场。切换汽车时优先原地起步。联机游览时，汽车碰到步行玩家会刹停，步行玩家倒地后 3 秒恢复。</p>
+<p>拖动转向，或点击场景锁定鼠标，按 Esc 释放。手机左摇杆移动，右摇杆看四周。自行车和汽车可以离开道路，穿过草地和广场。游览车停在地图标出的车位，走到车辆旁可上车。联机游览时，汽车碰到步行玩家会刹停，步行玩家倒地后 3 秒恢复。</p>
 <dl>
 <dt>W A S D</dt><dd>移动。骑行和驾驶时用 W 加速、S 减速，A / D 转向。停稳后按住 S 后退。自行车可原地转向。</dd>
 <dt>Shift / 空格</dt><dd>加速 / 跳跃或刹车</dd>
-<dt>Q / E</dt><dd>飞行下降 / 上升，也可滚轮。对战中按 E 上下车。</dd>
+<dt>Q / E</dt><dd>飞行下降 / 上升，也可滚轮。靠近车辆按 E 上车，驾驶中按 E 下车。</dd>
 <dt>Tab</dt><dd>打开游戏菜单，也可点左上角的模式按钮。</dd>
-<dt>1–4</dt><dd>游览时切换步行、骑行、飞行和汽车。</dd>
+<dt>1–4</dt><dd>游览时按 1–3 切换步行、骑行和飞行，靠近车辆按 4 也可上车。</dd>
 <dt>1–3</dt><dd>对战时选择主武器、手榴弹、烟雾弹。左键或触屏准星使用。投掷道具各自冷却，烟雾弹不扣血。</dd>
 <dt>− / +</dt><dd>调节当前模式速度。点击菜单中的速度表可微调或重置。汽车最高 30 km/h，Shift 可缩短加速时间。</dd>
 <dt>P</dt><dd>导航时自动跟随，移动即可接管</dd>
 <dt>G</dt><dd>搜索地标，按回车直达</dd>
 <dt>M</dt><dd>打开或关闭地图。对战时可查看地图和玩家位置。</dd>
-<dt>L</dt><dd>联机开房或加入好友。切换到对战时会离开游览车辆。对战中按 E 上下车，撞人扣 50 点，车身也会受击。</dd>
+<dt>L</dt><dd>联机开房或加入好友。切换到对战时会离开游览车辆。对战中按 E 上下车，撞人扣 50 点，主武器每发对车身造成 5 点伤害。</dd>
 <dt>B</dt><dd>开启或关闭背景音乐，也可使用菜单里的音乐开关</dd>
 <dt>V</dt><dd>进入对战或返回游览。左键射击，按住可连发，右键聚焦。按 Esc 释放鼠标。手机滑动转向，按住准星按钮射击。</dd>
 <dt>R</dt><dd>射击时换弹，也可点右上角的弹数。打空后自动换弹。</dd>
@@ -191,13 +192,13 @@ window.addEventListener('error',function(event){
 <script src="tiles-65bd27608017.js"></script>
 <script src="impacts-374370b2a8c7.js"></script>
 <script src="avatar-7a83213fe10c.js"></script>
-<script src="render-1b234e26f756.js"></script>
+<script src="render-cf8078a1c7bb.js"></script>
 <script src="blasters-40e5d388680f.js"></script>
 <script src="pulse-sound-50e86ccb798b.js"></script>
 <script src="arena-844bb6904134.js"></script>
 <script src="pulse-0544faa1283f.js"></script>
 <script src="peerjs-3eb8ec4cee63.js"></script>
 <script src="room-net-a2ac536a7366.js"></script>
-<script src="room-ffcc4d20d272.js"></script>
-<script src="app-b77e2e9239bc.js"></script>
+<script src="room-319bf32b75f9.js"></script>
+<script src="app-b226ec9e7abb.js"></script>
 </body></html>
