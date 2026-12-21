@@ -16,12 +16,12 @@ function run(interval){
  vm.runInNewContext(source,{window,location:{hash:''},performance:{now:()=>now},
   document:{body:element('body'),createElement:element,getElementById:element},
   setTimeout(){},clearTimeout(){},setInterval(fn){tick=fn},clearInterval(){}});
- const me={x:0,y:0,z:0,yaw:0,id:1,hp:100,mode:'walk',play:false};
+ const me={x:0,y:0,z:0,yaw:0,id:1,hp:100,mode:'walk',play:false,vehicle:null,carHp:100};
  const state={player:{...me},mode:'walk',arena:{receive(){},reset(){}}};
- const room=window.createRoom({state,stop(){},meet(){}});
+ const room=window.createRoom({state,spawns:[],stop(){},meet(){}});
  element('roomCode').value='ABCDEFGHJK';
  element('enterRoom').onsubmit({preventDefault(){}});
- const receive=(stamp,x)=>link.ondata({you:1,players:[me,{...me,id:0,stamp,x}],effects:[]});
+ const receive=(stamp,x)=>link.ondata({you:1,players:[me,{...me,id:0,stamp,x}],effects:[],fleet:[]});
  const jitter=[0,12,-6,18,3,-9,10,0],speeds=[];
  let next=0,previous=0,timer=0;
  for(let i=0;i<300;i++){

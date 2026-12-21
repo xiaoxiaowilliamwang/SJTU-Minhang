@@ -8,7 +8,8 @@ canvas{display:block;touch-action:none;width:100%;height:100%}
 #hud{position:fixed;inset:max(20px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));pointer-events:none}
 #hud button,#hud .panel,#hud .pad,#hud a{pointer-events:auto}
 header,.panel,.row{display:flex;align-items:center;justify-content:space-between}
-.panel{padding:4px;background:#fffef9ee;backdrop-filter:blur(16px);border:1px solid #ffffffcc;box-shadow:0 2px 7px #102a3410,0 7px 24px #0b212729;border-radius:14px}
+.panel,button.panel{padding:4px;background:#fffef9ee;backdrop-filter:blur(16px);border:1px solid #ffffffcc;box-shadow:0 2px 7px #102a3410,0 7px 24px #0b212729;border-radius:14px}
+button.panel:hover{background:#fffef9f8}button.panel:active{background:#e4eee9f8}
 #tourBtn{height:50px;gap:8px;padding:0 13px}
 #tourBtn svg{width:18px;color:#a33932}
 small{display:block;color:#5f7072;font-weight:450}
@@ -38,8 +39,6 @@ kbd{margin-left:auto;border:1px solid #19394427;font:600 11px/17px system-ui;pad
 #destination{display:block;max-width:50vw;overflow:hidden;text-overflow:ellipsis}
 dialog{padding:0;max-width:95vw;max-height:92dvh;border-radius:20px;border:none;color:inherit;background:#fffefa;box-shadow:0 28px 90px #09242e44}
 dialog::backdrop{background:#0d26365c;backdrop-filter:blur(5px)}
-#help{padding:24px;width:430px}#help p{color:#546466;font-size:13px;line-height:1.9;margin-bottom:0}
-dl{display:grid;grid-template-columns:100px 1fr;row-gap:10px}dt{font-weight:600}dd{margin:0}
 #map[open]{width:1180px;height:min(790px,90dvh);display:grid;grid-template-columns:306px 1fr;overflow:hidden}
 aside,main{min-height:0;min-width:0}
 aside{display:flex;flex-direction:column;padding:18px;gap:14px}
@@ -56,7 +55,7 @@ main .credit{bottom:8px;left:10px;color:#384f4c;text-shadow:0 1px 2px white}
 #loading{position:fixed;inset:0;display:grid;place-content:center;gap:16px;text-align:center;background:#eff1e9;color:#1e3b3c;padding:20px}
 #qa{position:fixed;left:1%;top:18%;max-width:94vw;word-break:break-all;white-space:pre-wrap;background:#001c;color:white;padding:8px;font:12px monospace;pointer-events:none}
 .mobile{display:none}
-#tour{width:min(770px,95vw);max-height:94dvh;padding:18px 22px 22px}
+#tour{width:min(884px,95vw);max-height:94dvh;padding:18px 22px 22px}
 #tour p{font-size:13px;margin:6px 0 15px;color:#526968}
 #tourMap{font-size:13px;margin-left:auto;color:#526968}
 #shortcuts{display:grid;gap:7px}
@@ -202,63 +201,21 @@ main .credit{bottom:8px;left:10px;color:#384f4c;text-shadow:0 1px 2px white}
  #mobileSpeed{bottom:2px;line-height:16px}
 }
 
-/* Optional first-person view. */
-body.shooting #scene{cursor:crosshair}
-body.down #scene{cursor:default}
-body.down :is(#pulse,#move){display:none}
-body.down #vitals>:not(#hpNote){display:none}
-body.down #hpNote{font-size:15px;padding:3px 5px}
-#pulse:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,#101b2826 100%)}
-body.shooting{
- --combat-hud-top:max(20px,env(safe-area-inset-top));
- --combat-hud-right:max(24px,env(safe-area-inset-right));
- --combat-hud-left:max(24px,env(safe-area-inset-left));
- --combat-map-width:182px;
- --combat-map-height:142px;
-}
-body.shooting #hud{z-index:2;top:var(--combat-hud-top);left:var(--combat-hud-left)}
-body.shooting #hud>*:not(.mobile):not(.credit):not(#mini),body.shooting .mobile>*:not(#move){display:none}
+/* Keep the shared map visible on narrow screens when following a friend. */
 body.withFriends #mini{display:block}
-body.withFriends #mini .north,body.shooting #mini .north{right:5px;top:5px;width:16px;height:16px;font:700 10px/16px system-ui}
-body.shooting #mini{display:block;top:0;right:auto;bottom:auto;left:0;width:var(--combat-map-width);height:var(--combat-map-height)}
-body.shooting #mini .detail{display:none}
-body.shooting #miniCanvas{height:100%}
-.miniShortcut{display:none}
-body.shooting .miniShortcut{display:block;position:absolute;top:5px;left:6px;color:#1b3333;background:#fffef5f0}
+body.withFriends #mini .north{right:5px;top:5px;width:16px;height:16px;font:700 10px/16px system-ui}
 @media(pointer:coarse),(max-width:670px),(max-height:500px){
- body.withFriends:not(.shooting) #mini{top:62px;bottom:auto;width:156px;height:156px}
+ body.withFriends #mini{top:62px;bottom:auto;width:156px;height:156px}
  body.withFriends #routeBox{top:225px}
- body.shooting{
-  --combat-hud-top:max(10px,env(safe-area-inset-top));
-  --combat-hud-right:max(10px,env(safe-area-inset-right));
-  --combat-hud-left:max(10px,env(safe-area-inset-left));
-  --combat-map-width:146px;
-  --combat-map-height:110px;
- }
- body.shooting .miniShortcut{display:none}
 }
 @media(max-height:500px){
- body.withFriends:not(.shooting) #mini{top:58px;width:156px;height:120px}
+ body.withFriends #mini{top:58px;width:156px;height:120px}
  body.withFriends #routeBox{top:65px;max-width:calc(100% - 324px)}
  body.withFriends #mini .detail{display:none}
  body.withFriends #miniCanvas{height:100%}
 }
-#pulse{position:fixed;inset:0;pointer-events:none}
-#pulseReload:disabled{color:inherit;cursor:default}
-#pulseAmmo{font:700 18px/1 system-ui;font-variant-numeric:tabular-nums;min-width:2ch;text-align:right}
-#reloadLabel{min-width:3em}
-#pulseSound[aria-pressed=true] .off,#pulseSound[aria-pressed=false] .on{display:none}
-#reticle{--aim:#b6ffe2;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:3px;height:3px;background:var(--aim);border-radius:50%;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000)}
-#reticle:before,#reticle:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:linear-gradient(90deg,var(--aim) 26%,transparent 26% 74%,var(--aim) 74%);width:22px;height:1.5px}
-#reticle:after{transform:translate(-50%,-50%) rotate(90deg)}
-#pulseFire{display:none}
-@media(pointer:coarse),(max-width:670px){
- #pulseFire{display:flex;position:absolute;bottom:max(46px,env(safe-area-inset-bottom));right:max(30px,env(safe-area-inset-right));height:80px;width:80px;pointer-events:auto;touch-action:none;border-radius:50%;border:1px solid #fff9;background:#10252866;color:white}
- #pulseFire svg{width:38px;height:38px}
- #pulseFire:active{background:#ffffff66}
-}
 
-/* Friends and health */
+/* Friends */
 #room{width:395px;padding:22px;line-height:1.65}
 #room h2{margin:0;font-size:20px}
 #roomClose{font-size:25px;height:32px;padding:0 8px;color:#577075}
@@ -314,10 +271,9 @@ body.shooting #vitals i{border-radius:1px;mask-image:repeating-linear-gradient(9
 #hub{padding:19px;width:min(388px,94vw);overflow:auto}
 #hub h2{font-size:18px;margin:0}
 #hub .close{font-size:24px;padding:0 7px;height:30px}
-#hub .choice,#hub .choices,#hub .modes{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:12px}
-#hub .choice button,#hub .choices button,#hub .modes button:not([aria-pressed=true]){background:#e8eeea}
-#hub button:is(#pulseBtn,#pulseExit),#hub button[aria-pressed=true],#hub #roomBtn.live{color:#fff;background:#1e4747}
-#hub button:is(#pulseBtn,#pulseExit){background:#923c34}
+#hub .choices,#hub .modes{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:12px}
+#hub .choices button,#hub .modes button:not([aria-pressed=true]){background:#e8eeea}
+#hub button[aria-pressed=true]{color:#fff;background:#1e4747}
 #hub kbd{margin-left:3px;border-color:currentColor}
 #hub .modes{position:static;transform:none;grid-template-columns:repeat(4,1fr);padding-block:12px 0;border-top:1px solid #dbe2dd}
 #hub .modes [data-mode]{font-size:13px;gap:4px;height:48px;padding:0}
@@ -335,13 +291,13 @@ body.shooting #vitals i{border-radius:1px;mask-image:repeating-linear-gradient(9
 #quality input:checked+span{background:#1e4747;color:white}
 #quality input:focus-visible+span{outline:2px solid #9c3432;outline-offset:2px}
 #quality label:hover span{filter:brightness(.94)}
-#hub #tourBtn,#hub .choices button,#hub .choice button{height:43px;padding:0 7px;font-size:14px}
+#hub #tourBtn,#hub .choices button{height:43px;padding:0 7px;font-size:14px}
 #hub #tourBtn svg{display:block;color:inherit}
 #hub #full{grid-column:1/-1}
 #hub button:hover{filter:brightness(.94)}
 #hub #combatTips{margin-top:14px;color:#496261;font-size:13px;line-height:1.75}
-#hub #pulseExit,#hub #combatTips,#hub #pulseSound,.shooting #hub :is(#travelMenu,#pulseBtn,#overview){display:none}
-.shooting #hub :is(#pulseExit,#pulseSound){display:flex}
+#hub #combatTips,#hub #pulseSound,.shooting #hub :is(#travelMenu,#overview,#travelAlbum){display:none}
+.shooting #hub #pulseSound{display:flex}
 .shooting #hub #combatTips{display:block}
 #tools{padding:8px 14px;pointer-events:none}
 .shooting #menuBtn,#belt{background:#112028dc;color:#f5f8f6;border:1px solid #ffffff40;border-radius:9px;box-shadow:0 3px 15px #13232426;backdrop-filter:blur(12px)}
@@ -404,3 +360,37 @@ body.shooting #menuBtn{
 #tourVehicle{position:absolute;left:50%;bottom:65px;transform:translateX(-50%);padding:0 12px}
 body.shooting #tourVehicle{display:none}
 @media(pointer:coarse),(max-width:670px){#tourVehicle{bottom:124px}}
+
+/* Main library · individual sticky notes */
+#messageDesk{width:min(410px,96vw);padding:20px 22px 15px;background:#faf6ec;color:#243f3f;overflow:auto;overscroll-behavior:contain}
+#messageDesk header{margin:0 0 16px}
+#messageDesk h2{font:650 24px/1.38 "Kaiti SC","Songti SC",serif;letter-spacing:.05em}
+#messageDesk small{font-size:12px;letter-spacing:.09em;color:#61716c}
+#messageDesk button{border:1px solid #24403930;min-height:42px;padding-inline:16px;border-radius:11px;font-size:15px}
+#messageDesk button:disabled{opacity:.45;cursor:default}
+#messageDesk #memoClose{min-width:40px;padding:0;border:none;font-size:25px}
+#messageDesk button.primary:not(:disabled):hover{background:#305858}
+.memoRow,.memoButtons,#memoColors{display:flex;justify-content:center;align-items:center;gap:10px}
+#messageDesk .memoRow button{font-size:29px;border:none;flex-shrink:0;min-width:38px;padding:0}
+#memoCard{width:min(calc(100% - 96px),27dvh,259px);min-width:118px;height:auto;transform:rotate(-1.8deg);box-shadow:-2px 2px 4px #28190713,3px 9px 18px #321d0e27;user-select:none}
+#memoPosition{font-size:13px;letter-spacing:.05em;margin:19px 0 10px;text-align:center;color:#4e605d;font-variant-numeric:tabular-nums}
+.memoButtons{flex-wrap:wrap;gap:7px}
+#messageDesk #memoMark{background:#ebeadf}
+#memoStorage{font-size:12px;color:#576864;text-align:center;margin:14px auto 0}
+#memoPaper{margin:auto;max-width:300px;box-shadow:2px 4px 11px #45290723;background:linear-gradient(#241b0b13 0 18px,transparent 18px)}
+#memoText{display:block;font:500 19px/1.58 "Kaiti SC","PingFang SC",serif;color:#203846;resize:none;width:100%;background:transparent;border:none;padding:24px 18px 3px;outline-offset:1px;user-select:text}
+#memoText::placeholder{color:#2d404aa3}
+#memoCount{display:block;text-align:right;padding:0 13px 7px;color:#334745;font-size:13px}
+#memoCount.full,#memoErase{color:#93332b;font-weight:600}
+#memoColors{padding:12px 0}
+#messageDesk #memoColors button{padding:0;width:39px;min-height:39px;border-radius:50%;color:#203740;font-size:18px}
+#memoColors [aria-pressed=true]{outline:2px solid #274843;outline-offset:2px}
+@media(max-height:520px),(max-width:387px){
+ #messageDesk{padding:10px}
+ #messageDesk header{margin-bottom:9px}
+ #messageDesk button{padding-inline:10px;min-height:37px;font-size:14px}
+ #memoStorage{margin-top:7px}
+ #memoText{height:113px;font-size:17px}
+ #memoColors{padding:9px 0}
+ #memoPosition{margin:11px 0 6px}
+}

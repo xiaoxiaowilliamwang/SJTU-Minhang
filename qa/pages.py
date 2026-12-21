@@ -37,6 +37,8 @@ with sync_playwright() as pw:
   p.wait_for_function("window.campus.loadedMs && renderer.stats.requested===0")
   print('Loaded',status(),flush=True)
   p.screenshot(path='build/pages-desktop.jpg',quality=86)
+  assert p.evaluate("""campus.state.game==="explore" && !campus.state.pulse &&
+    !window.createWorld && !window.createPulseGame && !window.WorldSave && campus.state.cars.length===27""")
   p.locator('#menuBtn').click()
   music=p.get_by_role('button',name='背景音乐')
   assert music.get_attribute('aria-pressed')=='false'

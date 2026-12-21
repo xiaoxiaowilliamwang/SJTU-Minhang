@@ -1,6 +1,6 @@
 """Verify quality controls on desktop, a phone viewport, and shared preset links."""
 from urllib.parse import urlsplit, urlunsplit
-from room import sync_playwright, url, expect
+from room import sync_playwright, url, expect, enter_explore
 
 
 def preset(value):
@@ -19,6 +19,7 @@ with sync_playwright() as pw:
     def load(link, expected):
         p.goto(link, wait_until='domcontentloaded', timeout=90000)
         p.wait_for_function('window.campus?.ready')
+        enter_explore(p)
         assert p.evaluate('campus.state.quality') == expected
         p.locator('#menuBtn').click()
         expect(p.locator('#quality :checked')).to_have_value(expected)
@@ -54,12 +55,10 @@ with sync_playwright() as pw:
     p.screenshot(path='build/quality-desktop.jpg', quality=90)
     p.set_viewport_size(dict(width=360, height=740))
     load(url, 'high')
-    p.keyboard.press('Escape')
-    p.keyboard.press('v')
-    p.wait_for_function('campus.state.pulse')
-    p.locator('#menuBtn').click()
+    expect(p.locator('#travelMenu')).to_be_visible()
+    expect(p.locator('#quality :checked')).to_have_value('high')
     choose('low')
-    assert p.evaluate('campus.state.pulse && document.querySelector("#blaster").width<=innerWidth')
+    assert p.evaluate("document.querySelector('#scene').clientWidth<=innerWidth")
     p.screenshot(path='build/quality-mobile.jpg', quality=90)
     load(preset('mid'), 'mid')
     assert p.evaluate("localStorage.getItem('sjtu.quality')") == 'low'

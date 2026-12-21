@@ -1,12 +1,5 @@
-const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const app=fs.readFileSync('web/app.js','utf8'),els=new Map();
-const doc={getElementById(id){
- if(!els.has(id))els.set(id,{textContent:'',style:{},hidden:false,setAttribute(){}});
- return els.get(id)
-},addEventListener(){},querySelectorAll(){return []}};
-const box={URLSearchParams,window:{},location:{search:''},document:doc,performance,setTimeout(){},clearTimeout(){},console,innerWidth:1280,innerHeight:800};
-vm.runInNewContext(fs.readFileSync('web/data.js','utf8')+'\n'+app.slice(app.indexOf('const $='),app.indexOf('const control=new PlayerController'))+'\nthis.out={combatSpawns,canBoardCar,carClearance,vehicleOverlap,player,nav,preview,collision,d,dist,state,places,teleport,change,keys,control:new PlayerController,cam:new CameraController,drive,rates,setRate,turn,net,pos,getRoads:()=>lanes,mount:()=>{lanes??=new CarLanes;const z=lanes.ground(player.x,player.y,player.yaw);if(z<0)throw Error("Invalid driving fixture");stop();player.z=z;setTravelMode("car")}}}catch(e){throw e}',box);
-const {combatSpawns,canBoardCar,carClearance,vehicleOverlap,player,nav,preview,collision,d,dist,state,places,teleport,change,keys,control,cam,drive,rates,setRate,turn,net,pos,getRoads,mount}=box.out;
+const assert=require('node:assert/strict');
+const {els,vehicleSpawns,canBoardCar,carClearance,vehicleOverlap,player,nav,preview,collision,d,dist,state,places,teleport,change,keys,control,cam,drive,rates,setRate,turn,net,pos,getRoads,mount}=require('./road_fixture.cjs');
 const find=id=>places.find(o=>o.f.id===id);
 const home='welcome11',upper='r17362243',library='w279301643',south='w154260410',east='w279490034',third='w279301641';
 const sample=[upper,library,south,east,third,'w279301638','w279302450','w219751253','sjtu300','w1467754477','w160630448'];
@@ -61,10 +54,20 @@ assert.ok(drive.speed< -3.6,'reverse responds to throttle and drag');
 origin();setRate(30);
 const roads=getRoads(),heading=player.yaw;
 assert.ok(roads.lanes.length>6000);
-assert.equal(combatSpawns.length,27);
-assert.equal(combatSpawns.filter(car=>car.lot).length,20);
-assert.ok(2*combatSpawns.length+16<255,'vehicles fit the scene pick buffer');
-for(const car of combatSpawns.filter(car=>!car.lot)){
+assert.equal(vehicleSpawns.length,27);
+assert.equal(vehicleSpawns.filter(car=>car.lot).length,20);
+assert.ok(vehicleSpawns.every(car=>!car.play));
+// A legal centre alone can leave one axle sunk in a step or hanging
+// in the air. Probe bumpers, wheel rows and mirrors at every fixed spawn.
+for(const {x,y,z,yaw} of vehicleSpawns){
+ for(const u of [-2.37,-1.44,0,1.44,2.37])for(const v of [-1.08,-.88,0,.88,1.08]){
+  const foot=collision.floor(x+u*Math.sin(yaw)+v*Math.cos(yaw),y+u*Math.cos(yaw)-v*Math.sin(yaw));
+  assert.ok(foot>=0&&Math.abs(z-foot)<.06,'vehicle suspended at '+[x,y,u,v,foot,z])
+ }
+}
+assert.equal(roads.ground(288,309,0),-1,'old library spawn overlapped a stair');
+assert.ok(collision.floor(288,309)>0,'pedestrians still use the three treads');
+for(const car of vehicleSpawns.filter(car=>!car.lot)){
  assert.ok(roads.ground(car.x,car.y,car.yaw)>=0,'interactive car has ground clearance');
  assert.ok(roads.ground(car.x+5*Math.sin(car.yaw),car.y+5*Math.cos(car.yaw),car.yaw)>=0,'car can pull away');
  assert.ok([-1,1].some(side=>{
@@ -72,9 +75,9 @@ for(const car of combatSpawns.filter(car=>!car.lot)){
   return z>=0&&canBoardCar({x,y,z},car)
  }),'walk-up access to parked car')
 }
-for(const car of combatSpawns.filter(car=>car.lot)){
+for(const car of vehicleSpawns.filter(car=>car.lot)){
  const {x,y,yaw,lot}=car,s=Math.sin(yaw),c=Math.cos(yaw);
- const others=combatSpawns.filter(other=>other!==car);
+ const others=vehicleSpawns.filter(other=>other!==car);
  const clear=(X,Y,heading)=>roads.ground(X,Y,heading)>=0&&
   !others.some(other=>vehicleOverlap({x:X,y:Y,yaw:heading},other));
  for(let i=0;i<=30;i++){

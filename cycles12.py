@@ -78,35 +78,56 @@ def vehicle(kind,far=False):
     crank=(-.035,0,.298)
     seat=(-.207,0,.617 if electric else .726)
     top=(.378,0,.823)
-    neck=(.451,0,.614)
-    rod(paint,crank,seat,.051 if electric else .036,.038 if electric else .025)
-    rod(paint,neck,top,.033,.026)
+    # Keep the complete tyre sweep clear of the deck and the down tube.
+    # The head tube sits above the arc, even in the coarse model.
+    neck=(.396,0,.614) if electric else (.412,0,.714)
+    frame='paint:#f1e8d5' if shared else paint
+    rod(frame,crank,seat,.051 if electric else .036,.038 if electric else .025)
+    rod(frame,neck,top,.033,.026)
+    if not electric:
+        rod(frame,neck,(.424,0,.679),.025,.022)
+        rod(frame,(.424,-.054,.679),(.424,.054,.679),.019,cap=True)
     if electric:
-        shell(paint,[(-.17,.286,.149,.108),(-.21,.496,.165,.094),(-.234,.623,.098,.083)],7 if far else 10)
-        g.box('#373735',(.074,0,.235),(.592,.283,.064))
-        rod(paint,(.255,0,.241),neck,.051,.079)
+        shell(paint,[(-.139,.286,.122,.108),(-.156,.369,.124,.104),
+                     (-.199,.496,.15,.094),(-.234,.623,.098,.083)],7 if far else 10)
+        g.box('#373735',(.018,0,.235),(.446,.283,.064))
+        rod(paint,(.149,0,.241),neck,.051,.073)
         g.box('#454843',(-.394,0,.548),(.41,.251,.069))
         g.box('#333537',(-.533,0,.639),(.344,.242,.116))
     else:
-        rod(paint,crank,neck,.057 if shared else .028,.048 if shared else .022)
-        if not shared:rod(paint,seat,top,.022)
-        elif not far:
-            rod(paint,(-.094,0,.483),(.404,0,.712),.022)
-            rod('#c5ebed',(.228,-.054,.469),(.342,-.047,.544),.008)
-            rod('#c5ebed',(.228,.054,.469),(.342,.047,.544),.008)
+        if not shared:
+            rod(frame,crank,(.183,0,.585),.028,.024)
+            rod(frame,(.183,0,.585),neck,.024,.022)
+            rod(frame,seat,top,.022)
+        else:
+            # Three contiguous colour sections on a low, curved frame.
+            bend=(.171,0,.626)
+            split=(.044,0,.424)
+            rod(frame,crank,split,.051,.051,n=9)
+            rod(paint,split,bend,.051,.044,n=9,cap=True)
+            rod(frame,bend,neck,.044,.037,n=9,cap=True)
+            if not far:
+                for s in (-1,1):
+                    rod('#c5ebed',(.066,s*.049,.46),(.147,s*.043,.59),.006)
+                rod(paint,(-.12,0,.505),(.171,0,.626),.018)
     for s in (-1,1):
-        rod(paint,(front,.064*s,r),(.424,.053*s,.637),.018,.021)
-        rod(paint,(rear,.067*s,r),(-.044,.049*s,.286),.016)
-        rod(paint,(rear,.067*s,r),(-.171,.021*s,seat[2]-.033),.014)
+        spread=.076 if electric else .064
+        rod(paint,(front,spread*s,r),(.424,(.07 if electric else .053)*s,.637 if electric else .679),.018,.021)
+        rod(paint,(rear,spread*s,r),(-.044,(.061 if electric else .049)*s,.286),.016)
+        rod(paint,(rear,spread*s,r),(-.171,(.059 if electric else .031)*s,seat[2]-.033),.014)
         if not far:
-            rod(WIRE,(front,.063*s,r),(.505,.056*s,.508),.023,.018)
+            rod(WIRE,(front,spread*s,r),(.505,(.068 if electric else .056)*s,.508),.023,.018)
             rod(WIRE,(-.226,.048*s,seat[2]-.061),(-.627,.116*s,r+.357),.012)
             rod('#666965',(-.627,.116*s,r+.357),(-.54,.08*s,r+.02),.009)
     rod(WIRE,seat,(-.236,0,.794 if electric else .868),.022)
     z=.789 if electric else .861
     if far:g.box(RUBBER,(-.196,0,z),(.268,.177,.059))
     else:
-        shell(GRIP,[(-.216,z-.025,.099,.082),(-.201,z+.019,.134,.104),(-.216,z+.053,.119,.091),(-.228,z+.063,.084,.051)])
+        if shared:
+            shell(paint,[(-.216,z-.025,.099,.082),(-.201,z+.019,.134,.104)])
+            shell(GRIP,[(-.201,z+.019,.134,.104),(-.216,z+.053,.119,.091),(-.228,z+.063,.084,.051)])
+        else:
+            shell(GRIP,[(-.216,z-.025,.099,.082),(-.201,z+.019,.134,.104),(-.216,z+.053,.119,.091),(-.228,z+.063,.084,.051)])
         rod(GRIP,(-.157,0,z+.031),(-.061,0,z+.025),.038,.023)
         axle(CRANK,*crank,.075,.033)
         axle(WIRE,*crank,.023,.104)
@@ -144,7 +165,9 @@ def vehicle(kind,far=False):
                 def at(k):return tuple(a+(b-a)*j/4 for a,b in zip(corner(i,k),corner(i+1,k)))
                 rod(GRIP,at(0),at(1),.009 if j==0 else .005,n=4)
         if not far:
-            rod(CRANK,(.41,0,z+.04),(.579,0,z-.019),.023)
+            # Support the basket under the floor, leaving its interior clear.
+            rod(CRANK,(.395,0,z-.048),(.629,0,z-.028),.019)
+            rod(CRANK,(.434,0,z-.041),(.436,0,z+.073),.014)
             g.box(CRANK,(.448,0,z+.103),(.018,.255,.19))
             g.box('#394855',(.768,0,z+.174),(.012,.262,.053))
         if electric:

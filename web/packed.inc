@@ -1,8 +1,11 @@
  async function inflate(str){
   let bytes=str;
   if(typeof str==='string'){
-   const raw=atob(str);bytes=new Uint8Array(raw.length);
-   for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+   if(typeof Uint8Array.fromBase64==='function')bytes=Uint8Array.fromBase64(str);
+   else{
+    const raw=atob(str);bytes=new Uint8Array(raw.length);
+    for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+   }
   }
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const buf=await new Response(stream).arrayBuffer(),words=new Uint32Array(buf),n=words[0],out=new Uint32Array(n*5);
@@ -32,25 +35,30 @@
   }`
  }
  const jobs=new Set();
+ // Resolve inert per-tile blocks lazily, so the JS engine doesn't parse
+ // and retain the whole campus as a second copy of the renderer program.
+ const packed=new Map(Array.from(document.querySelectorAll('script[data-mesh]'),el=>[el.dataset.mesh,el]));
+ const payload=t=>packed.get(t.url)?.textContent;
  let worker;
  function done(url,buffer,prepared=null){
   const t=manifest.get(url);if(!jobs.delete(t))return;
   t.loading=false;active--;
   if(!buffer||buffer.byteLength!==20*t.n){
    t.error=true;failed.push(url);console.error('几何解压失败',url)
-  }else{t.gpu=upload(new Uint8Array(buffer),t.inst,false,prepared);downloaded+=buffer.byteLength;version++}
+  }else{t.gpu=uploadWorld(new Uint8Array(buffer),t.inst,prepared);downloaded+=buffer.byteLength;version++}
   pump()
  }
- function local(t){inflate(window.TILE_BYTES[t.url]).then(b=>done(t.url,b),()=>done(t.url))}
+ function local(t){inflate(payload(t)).then(b=>done(t.url,b),()=>done(t.url))}
  if(!window.DecompressionStream)throw Error('需要支持 DecompressionStream 的现代浏览器');
  try{
   const src=decoderSource();
-  worker=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+  const url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+  try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
   worker.onmessage=({data:[url,result]})=>done(url,result?.bytes.buffer,result);
-  worker.onerror=()=>{worker.terminate();worker=null;for(const t of jobs)local(t)}
+  worker.onerror=()=>{if(!worker)return;worker.terminate();worker=null;for(const t of jobs)local(t)}
  }catch(e){worker=null}
  function load(t){
   if(t.gpu||t.loading||t.error)return;
   t.loading=true;active++;jobs.add(t);
-  if(worker)worker.postMessage([t.url,window.TILE_BYTES[t.url],t.inst]);else local(t)
+  if(worker)worker.postMessage([t.url,payload(t),t.inst]);else local(t)
  }

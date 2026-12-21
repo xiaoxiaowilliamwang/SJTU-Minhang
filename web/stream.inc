@@ -4,11 +4,22 @@
  async function request(file){
   for(let attempt=0;;attempt++){
    const controller=new AbortController();
-   const timeout=setTimeout(()=>controller.abort(),45000);
+   // Slow links can take minutes to finish a landmark. Only time out
+   // when no data arrives, so a download making progress isn't discarded.
+   let timeout;
+   const arm=()=>{clearTimeout(timeout);timeout=setTimeout(()=>controller.abort(),30000)};
+   arm();
    try{
     const response=await fetch(file,{signal:controller.signal,cache:attempt?'reload':'default'});
     if(!response.ok)throw Error('HTTP '+response.status);
-    return await response.arrayBuffer()
+    if(!response.body)return await response.arrayBuffer();
+    const reader=response.body.getReader(),parts=[];
+    while(true){
+     const {value,done}=await reader.read();
+     if(done)break;
+     parts.push(value);arm();
+    }
+    return await new Blob(parts).arrayBuffer()
    }catch(err){
     if(attempt>=2)throw err;
     await new Promise(ok=>setTimeout(ok,500*(attempt+1)))
@@ -27,9 +38,10 @@
   if(!t.loading)return;
   waiting.delete(url);active--;t.loading=false;
   if(!buf||buf.byteLength!==20*t.n){
-   t.error=true;failed.push(url);console.warn('场景分块不可用',url);
+   t.error=true;if(!t.full)failed.push(url);console.warn('场景分块不可用',url);
   }else{
-   t.gpu=upload(new Uint8Array(buf),t.inst,false,prepared);downloaded+=buf.byteLength;version++
+   t.gpu=uploadWorld(new Uint8Array(buf),t.inst,prepared);downloaded+=buf.byteLength;version++;
+   if(t.base?.gpu){t.base.gpu.dispose();t.base.gpu=null}
   }
   pump()
  }

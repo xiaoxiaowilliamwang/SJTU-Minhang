@@ -1,6 +1,6 @@
 """Measure auto-quality on the built site, with local mock visitors (no signaling)."""
 from playwright.sync_api import sync_playwright
-from room import url
+from room import url, enter_explore
 import json
 
 measure = """async ({name,peers})=>{
@@ -12,7 +12,7 @@ measure = """async ({name,peers})=>{
  for(let i=1;i<=peers;i++){
   const a=(i-3)*1.75,b=7+(i%2)*2;
   const pose={id:i,x:player.x+b*right+a*forward,y:player.y+b*forward-a*right,z:player.z,yaw:start+Math.PI,
-              safe:false,mode:'walk',slot:1,play:!!state.pulse,hp:100};
+              mode:'walk',play:false,hp:100};
   const r={...pose,goal:{...pose},step:0,stride:0,fall:0};
   room.others.set(i,r);friends.push(r)
  }
@@ -53,16 +53,15 @@ if __name__=='__main__':
         p.on('pageerror', lambda e:errors.append(str(e)))
         p.goto(url,wait_until='domcontentloaded')
         p.wait_for_function('window.campus?.loadedMs',timeout=90000)
+        enter_explore(p)
         print('Start',p.evaluate('''()=>[campus.firstMs,campus.loadedMs,renderer.stats.downloaded]'''),flush=True)
         for name,n in [('gate',0),('lake',0),('room',5)]:
-            if name=='lake':
+            if name in ('lake', 'room'):
                 p.evaluate("""()=>{
                  campus.change('walk');
                  Object.assign(campus.state.player,{x:-400,y:-420,z:0,yaw:0});
                  campus.turn(0,campus.state.camera.pitch+.095)
                 }""")
-            if name=='room':
-                p.keyboard.press('v')
             p.wait_for_timeout(700)
             p.wait_for_function("renderer.stats.requested===0",timeout=45000)
             result=p.evaluate(measure,dict(name=name,peers=n))

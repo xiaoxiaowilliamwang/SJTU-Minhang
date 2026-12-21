@@ -98,3 +98,17 @@ for(const [index,ids] of roads.entries()){
   console.log(label,chain.length+' nodes',motor?'walk/bike/car':'walk/bike');
  }
 }
+
+// The ground-floor split in Guangbiao Hall opens Wenjun Road through the
+// original courtyard. Its upper-storey polygon cannot block either end.
+{
+ const [a,b]=[[18.676,27.462],[5.46,62.054]].map(p=>net.walk.nodes[net.walk.snap(p)]);
+ const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+ assert(len>36&&len<38);
+ for(const offset of [-2.5,0,2.5])for(let i=0;i<=500;i++){
+  const x=a[0]+dx*i/500+offset*dy/len,y=a[1]+dy*i/500-offset*dx/len;
+  assert(collision.floor(x,y)>=0&&collision.canopyClear(x,y,.61),'Wenjun '+[x,y]);
+ }
+ for(const p of [[21,32],[6,26],[15,50],[0,56]])assert.equal(collision.floor(...p),-1,'Guangbiao walls '+p);
+ console.log('Wenjun Road below Guangbiao Hall, three tracks and both walls');
+}

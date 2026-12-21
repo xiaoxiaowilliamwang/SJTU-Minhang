@@ -15,7 +15,7 @@ def player(browser, offline_rtc=False, slow_rtc=False, mobile=False):
 
     def scripts(route):
         name = urlsplit(route.request.url).path.split('/')[-1]
-        if re.fullmatch(r'(?:room(?:-net)?|peerjs|arena)(?:-[a-f0-9]+)?\.js', name):
+        if re.fullmatch(r'(?:room(?:-net)?|peerjs)(?:-[a-f0-9]+)?\.js', name):
             route.continue_()
         else:
             route.fulfill(content_type='application/javascript', body='')
@@ -43,10 +43,9 @@ def player(browser, offline_rtc=False, slow_rtc=False, mobile=False):
         window.Peer=class extends Peer {
             constructor(...args){super(...args);window.testPeer=this}
         };
-        window.state={mode:'walk',pulse:true,player:{x:0,y:0,z:0,yaw:0}};
-        window.createArena(state,{floor:()=>0});
+        window.state={mode:'walk',game:'explore',player:{x:0,y:0,z:0,yaw:0}};
         window.meets=0;
-        window.createRoom({state,ground:()=>0,stop(){},meet(){meets++}});
+        window.createRoom({state,spawns:[],stop(){},meet(){meets++}});
         state.room.show()
     }""")
     assert p.evaluate("sockets.length===0")
@@ -93,8 +92,8 @@ def test(browser):
     count(host,3)
     relay.evaluate('state.player.x=11')
     direct.wait_for_function('state.room.others.get(2)?.goal.x===11')
-    host.evaluate('state.room.tag(2)')
-    relay.wait_for_function('state.hp===75')
+    relay.evaluate("state.mode='bike'")
+    direct.wait_for_function("state.room.others.get(2)?.mode==='bike'")
     assert relay.evaluate("sent>0 && !sockets.some(s=>s.url.includes(document.querySelector('#liveCode').textContent))")
     print('Mixed routes and encrypted relay OK',flush=True)
     # Recreate the listening socket while its guests still have open sockets.
@@ -102,20 +101,20 @@ def test(browser):
     relay.evaluate('state.player.x=13')
     host.wait_for_function('state.room.others.get(2)?.goal.x===13',timeout=14000)
     count(host,3)
-    assert relay.evaluate('state.hp===75 && meets===1')
-    print('Host relay restart preserved seat and HP',flush=True)
+    assert relay.evaluate("state.mode==='bike' && meets===1")
+    print('Host relay restart preserved seat and travel mode',flush=True)
     # Drop only the guest route, then exercise a direct -> relay failover.
     close_socket(relay)
     relay.evaluate('state.player.x=15')
     host.wait_for_function('state.room.others.get(2)?.goal.x===15',timeout=14000)
-    assert relay.evaluate('state.hp===75 && meets===1')
-    host.evaluate('state.room.tag(1)')
-    direct.wait_for_function('state.hp===75')
+    assert relay.evaluate("state.mode==='bike' && meets===1")
+    direct.evaluate("state.mode='fly'")
+    host.wait_for_function("state.room.others.get(1)?.mode==='fly'")
     direct.evaluate('Object.values(testPeer.connections)[0][0].close()')
     direct.wait_for_function("document.querySelector('#roomRoute').textContent.includes('加密中转')",timeout=14000)
     direct.evaluate('state.player.x=19')
     host.wait_for_function('state.room.others.get(1)?.goal.x===19')
-    assert direct.evaluate('state.hp===75 && meets===1')
+    assert direct.evaluate("state.mode==='fly' && meets===1")
     count(host,3)
     print('Guest reconnect and WebRTC -> relay failover OK',flush=True)
     # A Wi-Fi change can leave an open socket with no incoming messages.
@@ -127,7 +126,7 @@ def test(browser):
     relay.wait_for_function("previousSocket.readyState!==1",timeout=11500)
     host.evaluate("state.player.x=12")
     relay.wait_for_function('state.room.others.get(0)?.goal.x===12',timeout=13000)
-    assert relay.evaluate('state.hp===75 && meets===1')
+    assert relay.evaluate("state.mode==='bike' && meets===1")
     count(host,3)
     print('Stalled socket detected and replaced OK',flush=True)
     # Retrying or cancelling must not leak a slot. A silent handshake must

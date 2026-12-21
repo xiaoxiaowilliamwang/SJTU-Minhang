@@ -1,22 +1,17 @@
 """Exercise the shipped renderer and room UI with controlled guest snapshots."""
-from room import url, sync_playwright, expect
+from room import url, sync_playwright, expect, enter_explore
 
 
-def check(browser, mobile=False):
-    p = browser.new_page(viewport=dict(width=360 if mobile else 1180, height=760),
-                         has_touch=mobile, device_scale_factor=2 if mobile else 1)
-    errors = []
-    p.on("pageerror", lambda e: errors.append(str(e)))
-    p.goto(url, wait_until="domcontentloaded", timeout=90000)
-    p.wait_for_function("window.campus?.ready", timeout=90000)
+def join_mock_room(p):
     p.evaluate("""() => {
         const link={route:'rtc',send(){},close(){}};
         window.roomNetwork.rtc=({connected})=>{connected(link)};
+        window.roomNetwork.relay=()=>{throw Error('Unexpected relay fallback')};
         const {x,y,z}=campus.state.player;
         window.world=(offsets)=>{
-            const me={x,y,z,id:5,yaw:0,hp:100,mode:'walk',play:!!campus.state.pulse,carHp:100,vehicle:null};
+            const me={x,y,z,id:5,yaw:0,hp:100,mode:'walk',play:false,vehicle:null};
             link.ondata({you:5,players:[me,...offsets.map(([dx,dy],id)=>({...me,id,x:x+dx,y:y+dy}))],
-                effects:[],fleet:campus.state.cars.map(({restoreAt,...car})=>car)})
+                plaza:1,fleet:[]})
         };
         const c=document.querySelector('#miniCanvas').getContext('2d'),paint=c.fillText.bind(c);
         window.positions=()=>{
@@ -32,7 +27,6 @@ def check(browser, mobile=False):
             return points
         };
     }""")
-    p.keyboard.press('l')
     p.locator('#roomCode').fill("ABCDEFGHJK")
     p.locator('#enterRoom button').click()
     p.evaluate('world([[0,0],[0,0],[0,0],[0,0],[0,0]])')
@@ -42,6 +36,19 @@ def check(browser, mobile=False):
       const {x,y,z}=campus.state.room.others.get(0).goal;
       Object.assign(player,{x,y,z})
     }""")
+
+
+def check(browser, mobile=False):
+    p = browser.new_page(viewport=dict(width=360 if mobile else 1180, height=760),
+                         has_touch=mobile, device_scale_factor=2 if mobile else 1)
+    errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.goto(url, wait_until="domcontentloaded", timeout=90000)
+    p.wait_for_function("window.campus?.ready", timeout=90000)
+    enter_explore(p)
+    p.keyboard.press('l')
+    join_mock_room(p)
+
     def markers(case):
         p.wait_for_timeout(310)
         count = p.evaluate("""()=>{
@@ -82,23 +89,28 @@ def check(browser, mobile=False):
     p.keyboard.press('Escape')
     if mobile:
         p.set_viewport_size(dict(width=740,height=360))
-    p.keyboard.press('v')
-    markers('battle')
-    p.screenshot(path='build/radar-battle-'+str(mobile)+'.jpg')
+    markers('landscape')
+    p.screenshot(path='build/radar-wide-'+str(mobile)+'.jpg')
     p.locator('#mini').click()
     expect(p.locator('#map')).to_be_visible()
-    expect(p.locator('#mapTravelActions')).to_be_hidden()
+    expect(p.locator('#mapTravelActions')).to_be_visible()
     assert p.evaluate('campus.map.badges.length===5')
     badge = p.evaluate('campus.map.badges.find(b=>b.id===2)')
     p.locator('#atlas').click(position=dict(x=badge['x'], y=badge['y']))
     expect(p.locator('#friendName')).to_contain_text('玩家 3')
     p.keyboard.press('m')
-    assert p.evaluate('campus.state.pulse && !document.querySelector("#map").open')
+    assert p.evaluate('!document.querySelector("#map").open')
     p.evaluate('world([[0,0]])')
     p.wait_for_timeout(220)
     assert len(p.evaluate('positions()')) == 1
     p.keyboard.press('l')
     p.locator('#leaveRoom').click()
+    expect(p.locator('#roomStart')).to_be_visible()
+    p.locator('#roomClose').click()
+    assert p.evaluate('!campus.state.room.active && !campus.state.room.others.size')
+    if mobile:
+        # In solo landscape the joystick takes precedence over the minimap.
+        p.set_viewport_size(dict(width=360,height=760))
     expect(p.locator('#mini')).to_be_visible()
     assert not errors, errors
     p.close()
