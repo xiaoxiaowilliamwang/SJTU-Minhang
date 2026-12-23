@@ -366,7 +366,7 @@ class BuildingManager{
  nearest(p){let best=Infinity,item;for(let e of this.places){let l=dist(p,e.p);if(e.f.name&&l<best){best=l;item=e}}return item}
 }
 const manager=new BuildingManager,places=manager.places;
-let chosen=places[0],pitch=.05,speed=0,vz=0,keys=new Set,joy=[0,0],look=[0,0];
+let drag,chosen=places[0],pitch=.05,speed=0,vz=0,keys=new Set,joy=[0,0],look=[0,0];
 // Ground speed is measured in m/s. The car's saved setting is the
 // automatic route follower's target speed in km/h.
 const modes={walk:'步行',bike:'骑行',fly:'飞行',car:'汽车'};
@@ -757,11 +757,13 @@ class RoutePreview{
 const preview=new RoutePreview;
 $('follow').onclick=()=>preview.toggle();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)preview.cancel()});
-function releaseControls(){
- preview.cancel();keys.clear();joy=[0,0];look=[0,0];pacePanel(false);
+function releaseControls({keepLook=false}={}){
+ preview.cancel();keys.clear();joy=[0,0];pacePanel(false);
+ if(keepLook)return;
+ look=[0,0];drag=null;
  if(document.pointerLockElement){state.unlocking=true;document.exitPointerLock?.()}
 }
-function stop(){releaseControls();resetDrive()}
+function stop(options){releaseControls(options);resetDrive()}
 let carPush;
 function movementFloor(x,y){
  if(x<=xmin-24||x>=xmax+24||y<=ymin-24||y>=ymax+24)return -1;
@@ -880,11 +882,14 @@ class VehicleController{
 const vehicle=new VehicleController;
 class PlayerController{
  update(dt){
-  let k=(...codes)=>+codes.some(c=>keys.has(c)),u=k('KeyW','ArrowUp')-k('KeyS','ArrowDown')-joy[1],w=k('KeyD','ArrowRight')-k('KeyA','ArrowLeft')+joy[0],run=k('ShiftLeft','ShiftRight'),fly=state.mode==='fly';
+  const k=(...codes)=>+codes.some(c=>keys.has(c)),fly=state.mode==='fly';
+  const arrows=k('ArrowRight')-k('ArrowLeft'),freeLook=state.mode==='walk';
+  let u=k('KeyW','ArrowUp')-k('KeyS','ArrowDown')-joy[1],run=k('ShiftLeft','ShiftRight');
+  let w=joy[0]+(freeLook?k('KeyD')-k('KeyA'):k('KeyD','ArrowRight')-k('KeyA','ArrowLeft'));
   // While examining a package, turning rotates it instead of the player.
   // Let movement restore free look even when a rail stops the actual step.
   if(state.interiors?.scene?.merch&&(Math.abs(u)>.06||Math.abs(w)>.06))state.interiors.putBack();
-  turn(look[0]*dt*2.3,look[1]*dt*1.6);
+  turn((look[0]+(freeLook?arrows:0))*dt*2.3,look[1]*dt*1.6);
   if(state.interiors?.seated)return;
   if(state.mode==='car'){driveCar(dt,u,w,k('Space'),run);return}
   let step=dt*(state.pulse?(run?6.6:4.1):rate()*(run?5.2:limits.walk))/Math.max(1,hypot(u,w));
@@ -930,7 +935,7 @@ class PlayerController{
 }
 function jump(){if(state.hp&&!state.interiors?.seated&&state.mode==='walk'&&player.z<=(state.interiors?.floor(player.x,player.y,player.z)??collision.floor(...pos()))+.01)vz=4.1}
 function turn(dx,dy){
- if(state.hp===0)return;
+ if(state.hp===0||state.interiors?.workbook?.active)return;
  if(state.interiors?.examining){if(dx||dy)state.interiors.examining.drag(dx,dy);return}
  if(state.mode==='car'){
   if(dx||dy){drive.orbit=arc(drive.orbit+dx);drive.delay=1.34;pitch=clamp(pitch-dy,-1.22,-.105)}
@@ -1556,20 +1561,35 @@ window.addEventListener('keydown',e=>{
  if(/^(Key[WASDQE]|Arrow|Shift|Space)/.test(e.code)){e.preventDefault();keys.add(e.code)}
 });
 window.onkeyup=e=>{keys.delete(e.code)};window.onblur=stop;window.onresize=()=>{if(dialog.open){if(floorMap.visible())floorMap.paint();else map.fit(state.pulse)}};
-let drag;
 v.onpointerdown=e=>{
  const book=state.interiors.workbook;
  if(book?.active){drag=null;e.preventDefault();if(e.button===0)book.point(e.clientX,e.clientY);return}
- preview.cancel();if(e.button===0&&!document.pointerLockElement){v.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,0]}};
+ preview.cancel();
+ if(e.button!==0||drag||document.pointerLockElement)return;
+ v.setPointerCapture(e.pointerId);
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,distance:0}
+};
+document.addEventListener('mousemove',e=>{
+ if(document.pointerLockElement===v)turn(e.movementX*.002,e.movementY*.002)
+});
 v.onpointermove=e=>{
- if(state.interiors.workbook?.active){drag=null;return}
- if(document.pointerLockElement===v)turn(e.movementX*.002,e.movementY*.002);
- else if(drag){
-  let x=e.clientX-drag[0],y=e.clientY-drag[1];turn(x*.004,y*.004);drag=[e.clientX,e.clientY,drag[2]+hypot(x,y)]
+ if(drag?.id!==e.pointerId)return;
+ const x=e.clientX-drag.x,y=e.clientY-drag.y;
+ // Half a portrait screen gives roughly a quarter turn. Keep fine vertical aim.
+ const free=e.pointerType==='touch'&&state.mode==='walk'&&!state.interiors.examining;
+ const gain=free?clamp(Math.PI/innerWidth,.004,.008):.004;
+ turn(x*gain,y*.004);
+ drag.x=e.clientX;drag.y=e.clientY;drag.distance+=hypot(x,y)
+};
+v.onpointerup=e=>{
+ if(drag?.id!==e.pointerId)return;
+ const click=drag.distance<4&&e.pointerType==='mouse';
+ drag=null;
+ if(click&&!state.interiors.examining&&!state.interiors.workbook?.active){
+  try{v.requestPointerLock?.()?.catch(()=>{})}catch{}
  }
 };
-v.onpointerup=e=>{if(state.interiors.workbook?.active)return;if(state.interiors.examining&&!state.pulse){drag=null;return}if(drag&&drag[2]<4&&e.pointerType==='mouse')v.requestPointerLock?.()?.catch(()=>{});drag=null};
-v.onpointercancel=e=>{drag=null;};
+v.onpointercancel=v.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
 v.oncontextmenu=e=>{if(state.pulse)e.preventDefault()};
 v.onwheel=e=>{if(state.interiors.workbook?.active||state.interiors.examining){e.preventDefault();return}if(state.pulse){e.preventDefault();return}if(state.mode==='walk'){e.preventDefault();state.detailLens=false;state.lens=clamp((state.lens||1.08)*Math.exp(e.deltaY*.0015),.29,1.25)}if(state.mode==='fly')player.z=clamp(player.z*Math.exp(-e.deltaY*.0015),1.65,3000)};
 for(let id of ['move','look']){

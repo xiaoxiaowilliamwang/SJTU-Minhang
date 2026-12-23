@@ -40,6 +40,8 @@ python bundle.py
 python qa/pages.py
 python qa/visit_destinations.py
 python qa/interior_picker.py entrances
+python qa/interior_turn.py turn
+python qa/courtyard_book.py east-book
 python qa/scenery_retry.py
 ```
 
